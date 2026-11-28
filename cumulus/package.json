@@ -1,0 +1,23 @@
+{
+  "name": "cumulus-observatory",
+  "version": "1.9.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "standalone": "node scripts/build-standalone.mjs && node scripts/build-preview.mjs",
+    "test": "node --test --test-concurrency=1 tests/unit",
+    "test:browser": "node tests/run-browser.mjs"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "esbuild": "^0.25.12",
+    "vite": "^6.3.0"
+  },
+  "description": "Interactive volumetric cumulus clouds built with Three.js, WebGL 2 and WebGPU."
+}
