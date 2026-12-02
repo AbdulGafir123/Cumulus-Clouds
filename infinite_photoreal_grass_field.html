@@ -1,0 +1,4089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Infinite Photoreal Grass Field — WebGL & GLSL</title>
+
+  <!-- // UI-RESTYLE: Load Inter font from Google Fonts with system fallback -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Pinned Three.js r128 and lil-gui 0.19.1 from cdnjs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lil-gui/0.19.1/lil-gui.umd.min.js"></script>
+
+  <style>
+    /* =========================================================================
+       1. BASE STYLES & RESPONSIVE UI HUD (// UI-RESTYLE)
+       ========================================================================= */
+    :root {
+      --card-bg: rgba(58, 61, 66, 0.86);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --card-divider: rgba(255, 255, 255, 0.10);
+      --card-shadow: 0 18px 50px rgba(0, 0, 0, 0.40);
+      --pill-bg: rgba(255, 255, 255, 0.10);
+      --pill-hover: rgba(255, 255, 255, 0.16);
+      --pill-active: rgba(255, 255, 255, 0.22);
+      --pill-active-border: rgba(255, 255, 255, 0.25);
+      --text-title: #eceef1;
+      --text-pill: #f2f3f5;
+      --text-label: #c4c7cc;
+      --text-footer: #9a9ea5;
+      --fps-good: #86d98f;
+      --fps-mid: #e6c35c;
+      --fps-low: #e07a7a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070a10;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text-title);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* // UI-RESTYLE: HUD fade transition for H key toggle */
+    #hud-stats,
+    #hud-dock,
+    .lil-gui.root {
+      transition: opacity 200ms ease;
+    }
+
+    body.hud-hidden #hud-stats,
+    body.hud-hidden #hud-dock,
+    body.hud-hidden .lil-gui.root {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* // UI-RESTYLE: Top-left dark glass info card ("MEADOW FIELD") */
+    #hud-stats {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 20;
+      width: 340px;
+      padding: 18px 20px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      box-shadow: var(--card-shadow);
+      pointer-events: none;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-title);
+      line-height: 1.2;
+    }
+
+    .card-fps {
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--fps-good);
+      line-height: 1.2;
+    }
+
+    .card-divider {
+      height: 1px;
+      width: 100%;
+      background: var(--card-divider);
+      margin: 12px 0;
+    }
+
+    .card-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 30px;
+      gap: 12px;
+    }
+
+    .control-label {
+      color: var(--text-label);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .key-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--pill-bg);
+      color: var(--text-pill);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      padding: 3px 9px;
+      border-radius: 8px;
+      line-height: 1.35;
+      white-space: nowrap;
+    }
+
+    .card-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .footer-status {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 14px;
+      row-gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-footer);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .footer-status span {
+      white-space: nowrap;
+    }
+
+    .footer-hint-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-footer);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .footer-pill {
+      display: inline-flex;
+      align-items: center;
+      background: var(--pill-bg);
+      color: var(--text-pill);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
+    /* // UI-RESTYLE: Bottom-center Time-of-Day & Camera Control Dock */
+    #hud-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      width: min(calc(100vw - 32px), 640px);
+      padding: 16px 20px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dock-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .preset-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: var(--pill-bg);
+      color: var(--text-pill);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hud-btn:hover {
+      background: var(--pill-hover);
+    }
+
+    .hud-btn.active {
+      background: var(--pill-active);
+      border-color: var(--pill-active-border);
+      color: var(--text-pill);
+    }
+
+    .dock-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* Time Slider Row */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    #time-display {
+      min-width: 78px;
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-title);
+      text-align: left;
+    }
+
+    #time-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        #2b303d 0%,
+        #3d4252 18%,
+        #9e7366 26%,
+        #6e8da8 50%,
+        #a36d54 76%,
+        #484057 84%,
+        #2b303d 100%
+      );
+      outline: none;
+      cursor: pointer;
+    }
+
+    #time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #eceef1;
+      border: none;
+      box-shadow: none;
+      cursor: pointer;
+      transition: background-color 120ms ease;
+    }
+
+    #time-slider::-webkit-slider-thumb:hover {
+      background: #ffffff;
+    }
+
+    #time-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #eceef1;
+      border: none;
+      box-shadow: none;
+      cursor: pointer;
+    }
+
+    /* // UI-RESTYLE: Error / Info Toast Box matching dark glass card style */
+    #message-box {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 100;
+      max-width: 440px;
+      padding: 20px 24px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      color: var(--text-title);
+      display: none;
+      text-align: center;
+      box-shadow: var(--card-shadow);
+    }
+
+    #message-box h3 {
+      margin-bottom: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--fps-low);
+    }
+
+    #message-box p {
+      font-size: 13px;
+      color: var(--text-label);
+      line-height: 1.5;
+    }
+
+    /* // UI-RESTYLE: lil-gui panel restyled to match dark glass info card */
+    .lil-gui.root {
+      top: 16px !important;
+      right: 16px !important;
+      border-radius: 20px !important;
+      border: 1px solid var(--card-border) !important;
+      background: var(--card-bg) !important;
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+      box-shadow: var(--card-shadow) !important;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, sans-serif !important;
+      --font-family: 'Inter', system-ui, sans-serif;
+      --font-family-mono: 'Inter', system-ui, sans-serif;
+      --background-color: transparent;
+      --title-background-color: transparent;
+      --title-text-color: #eceef1;
+      --text-color: #c4c7cc;
+      --widget-color: rgba(255, 255, 255, 0.10);
+      --hover-color: rgba(255, 255, 255, 0.16);
+      --focus-color: rgba(255, 255, 255, 0.22);
+      --number-color: #f2f3f5;
+      --string-color: #f2f3f5;
+      --widget-border-radius: 8px;
+      --padding: 10px;
+      --spacing: 6px;
+      --widget-height: 24px;
+    }
+
+    .lil-gui.root > .title {
+      font-size: 13px !important;
+      font-weight: 700 !important;
+      letter-spacing: 0.06em !important;
+      text-transform: uppercase !important;
+      color: #eceef1 !important;
+      padding: 12px 16px !important;
+      height: auto !important;
+      line-height: 1.2 !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+    }
+
+    .lil-gui.root.closed > .title {
+      border-bottom: none !important;
+    }
+
+    .lil-gui .children {
+      padding: 4px 6px 8px 6px !important;
+    }
+
+    .lil-gui .lil-gui > .title {
+      font-size: 11px !important;
+      font-weight: 700 !important;
+      letter-spacing: 0.06em !important;
+      text-transform: uppercase !important;
+      color: #eceef1 !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 6px 8px !important;
+    }
+
+    .lil-gui .controller .name {
+      color: #c4c7cc !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+    }
+
+    .lil-gui .controller.number .slider {
+      background: transparent !important;
+      display: flex;
+      align-items: center;
+      position: relative;
+    }
+
+    .lil-gui .controller.number .slider::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .lil-gui .controller.number .slider .fill {
+      position: relative;
+      height: 4px !important;
+      border-radius: 999px !important;
+      border-right: none !important;
+      background: #eceef1 !important;
+    }
+
+    .lil-gui .controller.number input,
+    .lil-gui .controller.option select,
+    .lil-gui .controller.option .display {
+      background: rgba(255, 255, 255, 0.10) !important;
+      color: #f2f3f5 !important;
+      border-radius: 8px !important;
+      font-weight: 700 !important;
+      font-size: 11px !important;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px !important;
+      transition: background-color 120ms ease;
+    }
+
+    .lil-gui .controller.number input:hover,
+    .lil-gui .controller.option .display:hover {
+      background: rgba(255, 255, 255, 0.16) !important;
+    }
+
+    .lil-gui .controller.boolean input[type="checkbox"] {
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      width: 28px !important;
+      height: 16px !important;
+      border-radius: 999px !important;
+      background: rgba(255, 255, 255, 0.12) !important;
+      border: 1px solid rgba(255, 255, 255, 0.10) !important;
+      position: relative;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .lil-gui .controller.boolean input[type="checkbox"]::before {
+      content: '' !important;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #c4c7cc;
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+
+    .lil-gui .controller.boolean input[type="checkbox"]:checked {
+      background: rgba(255, 255, 255, 0.24) !important;
+      border-color: rgba(255, 255, 255, 0.28) !important;
+    }
+
+    .lil-gui .controller.boolean input[type="checkbox"]:checked::before {
+      transform: translateX(12px);
+      background: #eceef1;
+    }
+
+    /* // UI-RESTYLE: Responsive compact top-left card on screens under 640px */
+    @media (max-width: 640px) {
+      #hud-stats {
+        width: auto;
+        min-width: 196px;
+        padding: 12px 16px;
+        border-radius: 16px;
+      }
+      #hud-stats .card-divider,
+      #hud-stats .card-rows,
+      #hud-stats .card-footer {
+        display: none;
+      }
+      #hud-dock {
+        padding: 12px 14px;
+        bottom: 16px;
+        gap: 10px;
+        border-radius: 18px;
+      }
+      .hud-btn {
+        padding: 5px 10px;
+        font-size: 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- // UI-RESTYLE: Dark glass info card (Top-Left) -->
+  <div id="hud-stats">
+    <div class="card-header">
+      <div class="card-title">MEADOW FIELD</div>
+      <div class="card-fps" id="fps-val">60 FPS</div>
+    </div>
+
+    <div class="card-divider"></div>
+
+    <div class="card-rows">
+      <div class="control-row">
+        <span class="control-label">Look</span>
+        <span class="key-pill">Drag / Mouse</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Move</span>
+        <span class="key-pill">W A S D</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Up / Down</span>
+        <span class="key-pill">Space / Ctrl</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Zoom</span>
+        <span class="key-pill">Scroll / Wheel</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Sprint</span>
+        <span class="key-pill">Shift</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Time of Day</span>
+        <span class="key-pill">Slider / Presets</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Debug / HUD</span>
+        <span class="key-pill">H</span>
+      </div>
+    </div>
+
+    <div class="card-divider"></div>
+
+    <div class="card-footer">
+      <div class="footer-status">
+        <span>Time: <strong id="hud-time-val" style="font-weight:500;">06:19</strong></span>
+        <span>Sun: <strong id="sun-elev-val" style="font-weight:500;">+4.4&deg;</strong></span>
+        <span>Moon: <strong id="moon-elev-val" style="font-weight:500;">-4.4&deg;</strong></span>
+        <span>Blades: <strong id="blades-val" style="font-weight:500;">315k</strong></span>
+      </div>
+      <div class="footer-hint-row">
+        <div class="footer-status">
+          <span>Chunks: <strong id="chunks-val" style="font-weight:500;">0</strong></span>
+          <span>Scale: <strong id="scale-val" style="font-weight:500;">100%</strong></span>
+          <span>R0/R1/R2: <strong id="rings-val" style="font-weight:500;">0k / 0k / 0k</strong></span>
+        </div>
+        <span class="footer-pill">H &mdash; Hide HUD</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- // UI-RESTYLE: Time-of-Day & Camera Dock matching card style -->
+  <div id="hud-dock">
+    <div class="dock-top">
+      <div class="preset-group">
+        <button class="hud-btn active" data-preset="DAWN">Dawn</button>
+        <button class="hud-btn" data-preset="NOON">Noon</button>
+        <button class="hud-btn" data-preset="EVENING">Evening</button>
+        <button class="hud-btn" data-preset="NIGHT">Night</button>
+      </div>
+      <div class="dock-actions">
+        <button class="hud-btn" id="btn-autocycle">Auto-Cycle</button>
+        <button class="hud-btn" id="btn-cammode">Mode: Orbit</button>
+      </div>
+    </div>
+
+    <div class="slider-row">
+      <div id="time-display">06:19 AM</div>
+      <input id="time-slider" type="range" min="0" max="24" step="0.01" value="6.32" />
+    </div>
+  </div>
+
+  <!-- Non-blocking Error Box -->
+  <div id="message-box">
+    <h3 id="msg-title">WebGL Notice</h3>
+    <p id="msg-body"></p>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* =========================================================================
+       2. UTILITY & SHARED DETERMINISTIC TERRAIN HEIGHT (JS <-> GLSL MATCH)
+       ========================================================================= */
+    function showMessage(title, text) {
+      const box = document.getElementById('message-box');
+      document.getElementById('msg-title').textContent = title;
+      document.getElementById('msg-body').textContent = text;
+      box.style.display = 'block';
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+      return t * t * (3.0 - 2.0 * t);
+    }
+
+    /**
+     * Exact JS counterpart to GLSL `getTerrainHeight(vec2 p)`.
+     */
+    function getTerrainHeightJS(x, z) {
+      let h = 0.0;
+      h += Math.sin(x * 0.017 + z * 0.011) * 2.4;
+      h += Math.cos(x * 0.013 - z * 0.021 + 1.2) * 1.85;
+      h += Math.sin(x * 0.043 + z * 0.037 + 0.7) * 0.65;
+      h += Math.cos(x * 0.089 - z * 0.071 + 2.4) * 0.24;
+      h += Math.sin(x * 0.19 + z * 0.23) * 0.06;
+      return h;
+    }
+
+    /* =========================================================================
+       3. SHARED GLSL CHUNKS (NOISE, TERRAIN, WIND, ATMOSPHERE & FOG)
+       ========================================================================= */
+    const GLSL_COMMON = /* glsl */ `
+      #define PI 3.14159265359
+
+      // Fast deterministic hashes
+      float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      vec2 hash22(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.xx + p3.yz) * p3.zy);
+      }
+
+      // Smooth 2D value noise
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash12(i);
+        float b = hash12(i + vec2(1.0, 0.0));
+        float c = hash12(i + vec2(0.0, 1.0));
+        float d = hash12(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      // 3-octave FBM
+      float fbm3(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 3; i++) {
+          v += a * vnoise(p);
+          p = rot * p * 2.03 + vec2(17.1, 31.7);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // Shared cloud density sampler so sky, ground shadows, and lens flare occlusion match
+      float sampleCloudDensity(vec3 dir, float time, float cloudCover) {
+        if (dir.y <= 0.01) return 0.0;
+        float cloudAlt = 1.0 / (dir.y + 0.14);
+        vec2 cloudUV = dir.xz * cloudAlt * 0.42 + vec2(time * 0.0085, time * 0.0042);
+        float cBase = fbm3(cloudUV * 1.4);
+        float cDetail = fbm3(cloudUV * 3.6 + vec2(cBase * 0.65, -time * 0.004));
+        float density = smoothstep(0.56 - cloudCover * 0.28, 0.84 - cloudCover * 0.15, cBase * 0.74 + cDetail * 0.26);
+        return density * smoothstep(0.01, 0.18, dir.y);
+      }
+
+      // Exact GLSL match to getTerrainHeightJS(x, z)
+      float getTerrainHeight(vec2 p) {
+        float h = 0.0;
+        h += sin(p.x * 0.017 + p.y * 0.011) * 2.4;
+        h += cos(p.x * 0.013 - p.y * 0.021 + 1.2) * 1.85;
+        h += sin(p.x * 0.043 + p.y * 0.037 + 0.7) * 0.65;
+        h += cos(p.x * 0.089 - p.y * 0.071 + 2.4) * 0.24;
+        h += sin(p.x * 0.19 + p.y * 0.23) * 0.06;
+        return h;
+      }
+
+      // Analytic terrain normal for slope-aligned grass & shading
+      vec3 getTerrainNormal(vec2 p) {
+        float dx =
+          cos(p.x * 0.017 + p.y * 0.011) * 2.4 * 0.017 -
+          sin(p.x * 0.013 - p.y * 0.021 + 1.2) * 1.85 * 0.013 +
+          cos(p.x * 0.043 + p.y * 0.037 + 0.7) * 0.65 * 0.043 -
+          sin(p.x * 0.089 - p.y * 0.071 + 2.4) * 0.24 * 0.089 +
+          cos(p.x * 0.19 + p.y * 0.23) * 0.06 * 0.19;
+
+        float dz =
+          cos(p.x * 0.017 + p.y * 0.011) * 2.4 * 0.011 +
+          sin(p.x * 0.013 - p.y * 0.021 + 1.2) * 1.85 * 0.021 +
+          cos(p.x * 0.043 + p.y * 0.037 + 0.7) * 0.65 * 0.037 +
+          sin(p.x * 0.089 - p.y * 0.071 + 2.4) * 0.24 * 0.071 +
+          cos(p.x * 0.19 + p.y * 0.23) * 0.06 * 0.23;
+
+        return normalize(vec3(-dx, 1.0, -dz));
+      }
+
+      // Traveling cloud shadow mask (projected onto ground & grass)
+      float getCloudShadow(vec2 worldXZ, float time, float cloudCover) {
+        vec2 uv = worldXZ * 0.0045 + vec2(time * 0.0085, time * 0.0042);
+        float c = fbm3(uv);
+        float shadow = smoothstep(0.45, 0.76, c) * cloudCover;
+        return 1.0 - shadow * 0.54;
+      }
+
+      // Softer, longer terrain self-shadows at low sun/moon angles
+      float getTerrainSelfShadow(vec3 worldPos, vec3 lightDir) {
+        if (lightDir.y <= 0.005) return 0.28;
+        float occ = 0.0;
+        float lowAngle = smoothstep(0.45, 0.06, lightDir.y);
+        float elev = max(lightDir.y, 0.14);
+        vec2 stepXZ = lightDir.xz / elev;
+        float s1 = mix(4.5, 7.5, lowAngle);
+        float s2 = mix(13.0, 20.0, lowAngle);
+        float s3 = mix(26.0, 38.0, lowAngle);
+        float h1 = getTerrainHeight(worldPos.xz + stepXZ * s1);
+        float h2 = getTerrainHeight(worldPos.xz + stepXZ * s2);
+        float h3 = getTerrainHeight(worldPos.xz + stepXZ * s3);
+        occ = max(occ, clamp((h1 - (worldPos.y + s1 * elev)) * 0.42, 0.0, 1.0));
+        occ = max(occ, clamp((h2 - (worldPos.y + s2 * elev)) * 0.30, 0.0, 1.0));
+        occ = max(occ, clamp((h3 - (worldPos.y + s3 * elev)) * 0.20, 0.0, 1.0));
+        return 1.0 - occ * mix(0.62, 0.76, lowAngle);
+      }
+
+      // Soil patch mask (tiny natural bare soil specks inside dense grass)
+      float getSoilPatchMask(vec2 worldXZ) {
+        float n1 = vnoise(worldXZ * 0.16);
+        float n2 = vnoise(worldXZ * 0.63 + 11.4);
+        return smoothstep(0.76, 0.90, n1 * 0.65 + n2 * 0.35);
+      }
+
+      // Atmospheric exponential + height fog with light-reactive ground mist
+      vec3 applyAtmosphericFog(
+        vec3 color,
+        vec3 worldPos,
+        vec3 camPos,
+        vec3 sunDir,
+        vec3 moonDir,
+        vec3 fogColor,
+        vec3 horizonGlowColor,
+        vec3 mistColor,
+        float fogDensity,
+        float mistDensity,
+        float sunIntensity,
+        float moonIntensity
+      ) {
+        vec3 toFrag = worldPos - camPos;
+        float dist = length(toFrag);
+        vec3 viewDir = toFrag / max(dist, 0.0001);
+
+        // Directional Mie scatter in fog toward sun/moon (only when above horizon)
+        float sunVis = smoothstep(-0.02, 0.06, sunDir.y) * clamp(sunIntensity, 0.0, 1.5);
+        float moonVis = smoothstep(-0.02, 0.06, moonDir.y) * clamp(moonIntensity, 0.0, 1.2);
+        float sunAmt = max(dot(viewDir, sunDir), 0.0);
+        float moonAmt = max(dot(viewDir, moonDir), 0.0);
+
+        vec3 scatterFog = fogColor
+          + horizonGlowColor * pow(sunAmt, 5.5) * 0.42 * sunVis
+          + vec3(0.26, 0.38, 0.62) * pow(moonAmt, 9.0) * 0.22 * moonVis;
+
+        // Distance exponential fog
+        float distFog = 1.0 - exp(-pow(dist * fogDensity, 1.32));
+
+        // Low-lying ground mist hugging valleys (reacts to directional light color)
+        float relHeight = worldPos.y - getTerrainHeight(worldPos.xz) * 0.25 + 2.2;
+        float heightFactor = exp(-max(relHeight, 0.0) * 0.32);
+        float mistNoise = 0.72 + 0.28 * vnoise(worldPos.xz * 0.045);
+        float groundMist = (1.0 - exp(-dist * mistDensity * 0.022)) * heightFactor * mistNoise;
+        groundMist = clamp(groundMist * mistDensity * 0.92, 0.0, 0.86);
+
+        vec3 litMist = mistColor
+          + horizonGlowColor * pow(sunAmt, 3.0) * 0.28 * sunVis
+          + vec3(0.18, 0.28, 0.48) * pow(moonAmt, 4.0) * 0.20 * moonVis;
+
+        vec3 res = mix(color, litMist, groundMist);
+        res = mix(res, scatterFog, clamp(distFog, 0.0, 1.0));
+        return res;
+      }
+    `;
+
+    /* =========================================================================
+       4. TIME-OF-DAY PRESET SYSTEM (CALIBRATED SUN INTENSITY & OPPOSITION)
+       ========================================================================= */
+    const TOD_KEYFRAMES = [
+      // 0.0h — Deep Night (Moon High Overhead, Sun Far Below Horizon)
+      {
+        hour: 0.0,
+        zenith: [0.011, 0.021, 0.056],
+        horizon: [0.030, 0.052, 0.112],
+        sunGlow: [0.04, 0.07, 0.14],
+        sunColor: [0.0, 0.0, 0.0],
+        sunInt: 0.0,
+        moonColor: [0.58, 0.72, 0.98],
+        moonInt: 0.76,
+        hemiSky: [0.055, 0.090, 0.175],
+        hemiGround: [0.018, 0.028, 0.032],
+        fogColor: [0.028, 0.050, 0.105],
+        mistColor: [0.062, 0.102, 0.185],
+        fogDensity: 0.0056,
+        mistDensity: 0.80,
+        dew: 0.86,
+        windBase: 0.38,
+        cloudCover: 0.26,
+        cloudTint: [0.09, 0.13, 0.23],
+        cloudLit: [0.28, 0.40, 0.60],
+        exposure: 0.78,
+        godRays: 0.0,
+        heatHaze: 0.0,
+        grassSat: 0.58,
+        nightShift: 1.0,
+        fireflies: 1.0,
+        pollen: 0.0,
+        insects: 0.0
+      },
+      // 5.4h — Pre-Dawn Blue Hour (Moon Setting in West)
+      {
+        hour: 5.4,
+        zenith: [0.050, 0.074, 0.185],
+        horizon: [0.34, 0.22, 0.30],
+        sunGlow: [0.84, 0.42, 0.32],
+        sunColor: [0.92, 0.50, 0.34],
+        sunInt: 0.18,
+        moonColor: [0.54, 0.66, 0.90],
+        moonInt: 0.24,
+        hemiSky: [0.20, 0.21, 0.36],
+        hemiGround: [0.055, 0.065, 0.068],
+        fogColor: [0.30, 0.21, 0.28],
+        mistColor: [0.44, 0.35, 0.44],
+        fogDensity: 0.0066,
+        mistDensity: 1.05,
+        dew: 1.0,
+        windBase: 0.42,
+        cloudCover: 0.38,
+        cloudTint: [0.24, 0.20, 0.32],
+        cloudLit: [0.92, 0.50, 0.40],
+        exposure: 0.90,
+        godRays: 0.32,
+        heatHaze: 0.0,
+        grassSat: 0.80,
+        nightShift: 0.35,
+        fireflies: 0.22,
+        pollen: 0.35,
+        insects: 0.0
+      },
+      // 6.32h — DAWN PRESET (Sun Rising East ~4.4°, Moon Setting West ~-4.4°)
+      {
+        hour: 6.32,
+        zenith: [0.16, 0.26, 0.52],
+        horizon: [0.92, 0.60, 0.46],
+        sunGlow: [0.98, 0.54, 0.30],
+        sunColor: [1.0, 0.66, 0.40],
+        sunInt: 1.42,
+        moonColor: [0.45, 0.56, 0.78],
+        moonInt: 0.0,
+        hemiSky: [0.36, 0.44, 0.68],
+        hemiGround: [0.15, 0.14, 0.10],
+        fogColor: [0.88, 0.60, 0.48],
+        mistColor: [0.94, 0.74, 0.62],
+        fogDensity: 0.0060,
+        mistDensity: 1.15,
+        dew: 1.0,
+        windBase: 0.48,
+        cloudCover: 0.38,
+        cloudTint: [0.48, 0.40, 0.54],
+        cloudLit: [1.0, 0.70, 0.48],
+        exposure: 0.98,
+        godRays: 0.90,
+        heatHaze: 0.0,
+        grassSat: 0.96,
+        nightShift: 0.0,
+        fireflies: 0.0,
+        pollen: 0.80,
+        insects: 0.15
+      },
+      // 9.5h — Late Morning
+      {
+        hour: 9.5,
+        zenith: [0.12, 0.38, 0.78],
+        horizon: [0.60, 0.77, 0.93],
+        sunGlow: [0.96, 0.88, 0.72],
+        sunColor: [1.0, 0.94, 0.84],
+        sunInt: 1.64,
+        moonColor: [0.4, 0.5, 0.7],
+        moonInt: 0.0,
+        hemiSky: [0.42, 0.62, 0.90],
+        hemiGround: [0.19, 0.25, 0.12],
+        fogColor: [0.60, 0.76, 0.90],
+        mistColor: [0.72, 0.82, 0.92],
+        // LOD-FIX: Calibrated so fog >= 90% at 1500m horizon without washing out near grass
+        fogDensity: 0.0032,
+        mistDensity: 0.22,
+        dew: 0.22,
+        windBase: 0.78,
+        cloudCover: 0.42,
+        cloudTint: [0.70, 0.77, 0.85],
+        cloudLit: [0.98, 0.96, 0.92],
+        exposure: 0.90,
+        godRays: 0.16,
+        heatHaze: 0.15,
+        grassSat: 1.08,
+        nightShift: 0.0,
+        fireflies: 0.0,
+        pollen: 0.20,
+        insects: 0.75
+      },
+      // 12.25h — NOON PRESET (Sun High Overhead ~65°, Moon Far Below Horizon)
+      {
+        hour: 12.25,
+        zenith: [0.08, 0.33, 0.78],
+        horizon: [0.54, 0.75, 0.94],
+        sunGlow: [0.96, 0.94, 0.86],
+        sunColor: [1.0, 0.97, 0.92],
+        sunInt: 1.78,
+        moonColor: [0.4, 0.5, 0.7],
+        moonInt: 0.0,
+        hemiSky: [0.46, 0.68, 0.95],
+        hemiGround: [0.20, 0.28, 0.13],
+        fogColor: [0.55, 0.74, 0.92],
+        mistColor: [0.70, 0.82, 0.94],
+        // LOD-FIX: Raised from 0.0022 to 0.0026 so distFog >= 90% at 1500m while keeping near grass crisp
+        fogDensity: 0.0026,
+        mistDensity: 0.05,
+        dew: 0.04,
+        windBase: 1.0,
+        cloudCover: 0.48,
+        cloudTint: [0.72, 0.79, 0.87],
+        cloudLit: [0.98, 0.98, 0.97],
+        exposure: 0.86,
+        godRays: 0.06,
+        heatHaze: 0.70,
+        grassSat: 1.12,
+        nightShift: 0.0,
+        fireflies: 0.0,
+        pollen: 0.10,
+        insects: 1.0
+      },
+      // 15.8h — Golden Afternoon
+      {
+        hour: 15.8,
+        zenith: [0.15, 0.36, 0.70],
+        horizon: [0.80, 0.66, 0.52],
+        sunGlow: [0.96, 0.74, 0.44],
+        sunColor: [1.0, 0.82, 0.58],
+        sunInt: 1.62,
+        moonColor: [0.4, 0.5, 0.7],
+        moonInt: 0.0,
+        hemiSky: [0.42, 0.54, 0.76],
+        hemiGround: [0.19, 0.21, 0.11],
+        fogColor: [0.78, 0.66, 0.55],
+        mistColor: [0.84, 0.74, 0.62],
+        fogDensity: 0.0036,
+        mistDensity: 0.24,
+        dew: 0.08,
+        windBase: 0.92,
+        cloudCover: 0.44,
+        cloudTint: [0.62, 0.57, 0.58],
+        cloudLit: [0.98, 0.82, 0.62],
+        exposure: 0.94,
+        godRays: 0.40,
+        heatHaze: 0.22,
+        grassSat: 1.06,
+        nightShift: 0.0,
+        fireflies: 0.0,
+        pollen: 0.48,
+        insects: 0.65
+      },
+      // 17.68h — EVENING PRESET (Sun Setting West ~4.4°, Moon Rising East ~-4.4°)
+      {
+        hour: 17.68,
+        zenith: [0.12, 0.13, 0.34],
+        horizon: [0.92, 0.39, 0.21],
+        sunGlow: [0.98, 0.38, 0.14],
+        sunColor: [1.0, 0.47, 0.21],
+        sunInt: 1.50,
+        moonColor: [0.45, 0.58, 0.82],
+        moonInt: 0.0,
+        hemiSky: [0.34, 0.25, 0.42],
+        hemiGround: [0.15, 0.10, 0.07],
+        fogColor: [0.82, 0.39, 0.24],
+        mistColor: [0.88, 0.50, 0.33],
+        fogDensity: 0.0054,
+        mistDensity: 0.62,
+        dew: 0.30,
+        windBase: 0.86,
+        cloudCover: 0.42,
+        cloudTint: [0.32, 0.20, 0.34],
+        cloudLit: [1.0, 0.46, 0.22],
+        exposure: 1.00,
+        godRays: 0.96,
+        heatHaze: 0.06,
+        grassSat: 1.02,
+        nightShift: 0.0,
+        fireflies: 0.12,
+        pollen: 1.0,
+        insects: 0.22
+      },
+      // 18.9h — Dusk Twilight (Moon Rising Above Eastern Horizon)
+      {
+        hour: 18.9,
+        zenith: [0.030, 0.042, 0.130],
+        horizon: [0.20, 0.14, 0.24],
+        sunGlow: [0.48, 0.20, 0.16],
+        sunColor: [0.60, 0.26, 0.16],
+        sunInt: 0.08,
+        moonColor: [0.56, 0.70, 0.96],
+        moonInt: 0.46,
+        hemiSky: [0.11, 0.13, 0.26],
+        hemiGround: [0.032, 0.040, 0.044],
+        fogColor: [0.15, 0.12, 0.21],
+        mistColor: [0.19, 0.18, 0.29],
+        fogDensity: 0.0060,
+        mistDensity: 0.74,
+        dew: 0.66,
+        windBase: 0.46,
+        cloudCover: 0.30,
+        cloudTint: [0.14, 0.14, 0.24],
+        cloudLit: [0.48, 0.34, 0.42],
+        exposure: 0.85,
+        godRays: 0.10,
+        heatHaze: 0.0,
+        grassSat: 0.70,
+        nightShift: 0.62,
+        fireflies: 0.78,
+        pollen: 0.12,
+        insects: 0.0
+      },
+      // 24.0h — Wrap to Deep Night
+      {
+        hour: 24.0,
+        zenith: [0.011, 0.021, 0.056],
+        horizon: [0.030, 0.052, 0.112],
+        sunGlow: [0.04, 0.07, 0.14],
+        sunColor: [0.0, 0.0, 0.0],
+        sunInt: 0.0,
+        moonColor: [0.58, 0.72, 0.98],
+        moonInt: 0.76,
+        hemiSky: [0.055, 0.090, 0.175],
+        hemiGround: [0.018, 0.028, 0.032],
+        fogColor: [0.028, 0.050, 0.105],
+        mistColor: [0.062, 0.102, 0.185],
+        fogDensity: 0.0056,
+        mistDensity: 0.80,
+        dew: 0.86,
+        windBase: 0.38,
+        cloudCover: 0.26,
+        cloudTint: [0.09, 0.13, 0.23],
+        cloudLit: [0.28, 0.40, 0.60],
+        exposure: 0.78,
+        godRays: 0.0,
+        heatHaze: 0.0,
+        grassSat: 0.58,
+        nightShift: 1.0,
+        fireflies: 1.0,
+        pollen: 0.0,
+        insects: 0.0
+      }
+    ];
+
+    const PRESET_HOURS = {
+      DAWN: 6.32,
+      NOON: 12.25,
+      EVENING: 17.68,
+      NIGHT: 23.80
+    };
+
+    function sampleTimeOfDay(hour) {
+      const h = ((hour % 24) + 24) % 24;
+      let a = TOD_KEYFRAMES[0];
+      let b = TOD_KEYFRAMES[TOD_KEYFRAMES.length - 1];
+      for (let i = 0; i < TOD_KEYFRAMES.length - 1; i++) {
+        if (h >= TOD_KEYFRAMES[i].hour && h <= TOD_KEYFRAMES[i + 1].hour) {
+          a = TOD_KEYFRAMES[i];
+          b = TOD_KEYFRAMES[i + 1];
+          break;
+        }
+      }
+      const span = Math.max(b.hour - a.hour, 0.0001);
+      const t = smoothstep(0.0, 1.0, (h - a.hour) / span);
+
+      const mixArr = (x, y) => [lerp(x[0], y[0], t), lerp(x[1], y[1], t), lerp(x[2], y[2], t)];
+      return {
+        zenith: mixArr(a.zenith, b.zenith),
+        horizon: mixArr(a.horizon, b.horizon),
+        sunGlow: mixArr(a.sunGlow, b.sunGlow),
+        sunColor: mixArr(a.sunColor, b.sunColor),
+        sunInt: lerp(a.sunInt, b.sunInt, t),
+        moonColor: mixArr(a.moonColor, b.moonColor),
+        moonInt: lerp(a.moonInt, b.moonInt, t),
+        hemiSky: mixArr(a.hemiSky, b.hemiSky),
+        hemiGround: mixArr(a.hemiGround, b.hemiGround),
+        fogColor: mixArr(a.fogColor, b.fogColor),
+        mistColor: mixArr(a.mistColor, b.mistColor),
+        fogDensity: lerp(a.fogDensity, b.fogDensity, t),
+        mistDensity: lerp(a.mistDensity, b.mistDensity, t),
+        dew: lerp(a.dew, b.dew, t),
+        windBase: lerp(a.windBase, b.windBase, t),
+        cloudCover: lerp(a.cloudCover, b.cloudCover, t),
+        cloudTint: mixArr(a.cloudTint, b.cloudTint),
+        cloudLit: mixArr(a.cloudLit, b.cloudLit),
+        exposure: lerp(a.exposure, b.exposure, t),
+        godRays: lerp(a.godRays, b.godRays, t),
+        heatHaze: lerp(a.heatHaze, b.heatHaze, t),
+        grassSat: lerp(a.grassSat, b.grassSat, t),
+        nightShift: lerp(a.nightShift, b.nightShift, t),
+        fireflies: lerp(a.fireflies, b.fireflies, t),
+        pollen: lerp(a.pollen, b.pollen, t),
+        insects: lerp(a.insects, b.insects, t)
+      };
+    }
+
+    /**
+     * Exact 180-degree Sun/Moon Opposition on a shared celestial arc.
+     * - Sun rises East (+X) at 06:00, peaks high at 12:00, sets West (-X) at 18:00.
+     * - Moon is strictly moonDir = -sunDir.
+     */
+    function computeCelestialDirs(hour, outSun, outMoon) {
+      const sunAngle = ((hour - 6.0) / 12.0) * Math.PI;
+      const tilt = 0.42;
+      const sx = Math.cos(sunAngle);
+      const sy = Math.sin(sunAngle) * Math.cos(tilt);
+      const sz = -Math.sin(sunAngle) * Math.sin(tilt);
+      outSun.set(sx, sy, sz).normalize();
+
+      // Exact 180° opposite direction
+      outMoon.copy(outSun).negate();
+    }
+
+    /* =========================================================================
+       5. PROCEDURAL SKY DOME SHADER (RAYLEIGH/MIE, SOFT SUN, LUNAR HALO)
+       ========================================================================= */
+    const SKY_VERT = /* glsl */ `
+      varying vec3 vWorldDir;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldDir = normalize(position);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position.z = gl_Position.w; // Pin to far plane
+      }
+    `;
+
+    const SKY_FRAG = /* glsl */ `
+      precision highp float;
+      varying vec3 vWorldDir;
+
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
+      uniform vec3 uZenithColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunGlowColor;
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+      uniform float uMoonIntensity;
+      uniform float uSunDiskSize;
+      uniform float uSunGlow;
+      uniform float uCloudCover;
+      uniform vec3 uCloudTint;
+      uniform vec3 uCloudLit;
+      uniform float uNightFactor;
+      uniform float uMistDensity;
+
+      ${GLSL_COMMON}
+
+      // 4-octave smooth cloud FBM
+      float cloudFbm(vec2 p) {
+        float f = 0.0;
+        float amp = 0.5;
+        mat2 m = mat2(0.82, 0.57, -0.57, 0.82);
+        for (int i = 0; i < 4; i++) {
+          f += amp * vnoise(p);
+          p = m * p * 2.08 + vec2(9.2, 4.7);
+          amp *= 0.5;
+        }
+        return f;
+      }
+
+      void main() {
+        vec3 dir = normalize(vWorldDir);
+        float up = clamp(dir.y, 0.0, 1.0);
+
+        // Rayleigh/Mie horizon gradient with warm/cool azimuth separation
+        float horizonCurve = pow(1.0 - up, 3.0);
+        vec3 sky = mix(uZenithColor, uHorizonColor, horizonCurve);
+
+        float sunAzimDot = dot(normalize(dir.xz + vec2(0.0001)), normalize(uSunDir.xz + vec2(0.0001)));
+        float lowSunWeight = smoothstep(-0.08, 0.12, uSunDir.y) * smoothstep(0.60, 0.05, uSunDir.y);
+        vec3 antiSolarCool = vec3(-0.08, 0.02, 0.14) * clamp(-sunAzimDot, 0.0, 1.0) * (1.0 - up) * lowSunWeight;
+        vec3 solarWarm = uSunGlowColor * 0.18 * pow(max(sunAzimDot, 0.0), 2.0) * pow(1.0 - up, 2.2) * lowSunWeight;
+        sky = max(sky + antiSolarCool + solarWarm, vec3(0.0));
+
+        // Subtle atmospheric horizon band
+        float horizonBand = exp(-abs(dir.y) * 9.0);
+        sky += uHorizonColor * horizonBand * 0.14;
+
+        // Controlled Sun Disk with limb-darkening gradient & softer corona
+        float sunCos = max(dot(dir, uSunDir), 0.0);
+        float sunElevFade = smoothstep(-0.03, 0.05, uSunDir.y);
+        float sunHorizonMask = smoothstep(-0.015, 0.025, dir.y);
+        float sunEnergy = clamp(uSunIntensity, 0.0, 2.0) * sunElevFade;
+
+        float mieWide = pow(sunCos, 5.5) * 0.30 * uSunGlow;
+        float mieTight = pow(sunCos, 38.0) * 0.45 * uSunGlow;
+        float sunCorona = pow(sunCos, 240.0) * 0.78 * uSunGlow;
+
+        float angularR = mix(0.022, 0.034, smoothstep(0.35, 0.02, uSunDir.y)) * uSunDiskSize;
+        float sunAngle = acos(clamp(dot(dir, uSunDir), -1.0, 1.0));
+        float diskT = clamp(sunAngle / max(angularR, 0.002), 0.0, 1.5);
+        float diskMask = 1.0 - smoothstep(0.86, 1.04, diskT);
+        float limbGrad = pow(clamp(1.0 - diskT * diskT, 0.0, 1.0), 0.45);
+        vec3 sunCoreCol = mix(uSunColor * 1.45, uSunColor * 2.15 + vec3(0.35, 0.25, 0.12), limbGrad);
+
+        sky += uSunGlowColor * (mieWide + mieTight) * (0.35 + 0.45 * sunEnergy);
+        sky += (uSunColor * 1.15 + vec3(0.18, 0.12, 0.05)) * sunCorona * sunEnergy;
+        sky = mix(sky, sunCoreCol * (0.65 + 0.35 * sunEnergy), diskMask * sunElevFade * sunHorizonMask);
+
+        // Stars fade out smoothly as sun rises, plus horizon atmospheric extinction
+        float starVis = smoothstep(0.08, -0.06, uSunDir.y) * smoothstep(0.03, 0.34, dir.y);
+        if (starVis > 0.01) {
+          vec2 sUV = vec2(atan(dir.x, dir.z), asin(clamp(dir.y, -1.0, 1.0)));
+
+          // Subtle Milky Way diagonal band
+          float mwCoord = dir.x * 0.58 + dir.y * 0.45 - dir.z * 0.68;
+          float mwBand = exp(-mwCoord * mwCoord * 11.0);
+          float mwDetail = cloudFbm(sUV * 4.5 + vec2(2.3, 1.1));
+          vec3 milkyWay = vec3(0.14, 0.18, 0.32) * mwBand * (0.4 + 0.8 * mwDetail) * starVis;
+          sky += milkyWay;
+
+          // Multi-layer starfield with twinkling and B-V star temperature colors
+          for (int layer = 0; layer < 2; layer++) {
+            float scale = layer == 0 ? 115.0 : 210.0;
+            vec2 grid = sUV * scale;
+            vec2 id = floor(grid);
+            vec2 gv = fract(grid) - 0.5;
+            vec2 rnd = hash22(id + float(layer) * 73.1);
+            vec2 starPos = (rnd - 0.5) * 0.65;
+            float d = length(gv - starPos);
+            float threshold = layer == 0 ? 0.945 : 0.965;
+            float isStar = step(threshold, hash12(id * 1.37 + float(layer) * 19.7));
+            float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + rnd.x * 5.0) + rnd.y * 62.0);
+            float core = exp(-d * d * (layer == 0 ? 190.0 : 280.0));
+            vec3 starCol = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.86, 0.68), rnd.y);
+            sky += starCol * core * isStar * twinkle * starVis * (layer == 0 ? 1.50 : 0.92);
+          }
+
+          // Occasional shooting star
+          float meteorCycle = mod(uTime * 0.14, 1.0);
+          if (meteorCycle < 0.12) {
+            float mIdx = floor(uTime * 0.14);
+            float mSeed = hash12(vec2(mIdx, 4.13));
+            float tM = meteorCycle / 0.12;
+            vec2 mStart = vec2((mSeed - 0.5) * 2.4, 0.38 + fract(mSeed * 7.3) * 0.45);
+            vec2 mDir = normalize(vec2(0.82, -0.57));
+            vec2 head = mStart + mDir * tM * 0.42;
+            vec2 rel = sUV - head;
+            float along = dot(rel, -mDir);
+            float perp = length(rel + mDir * along);
+            float trail = smoothstep(0.09, 0.0, along) * step(0.0, along) * exp(-perp * 420.0);
+            float fade = sin(tM * PI);
+            sky += vec3(0.88, 0.94, 1.0) * trail * fade * 2.3 * starVis;
+          }
+        }
+
+        // Realistic Procedural Moon opposite the Sun + 22° Atmospheric Halo Ring
+        float moonCos = dot(dir, uMoonDir);
+        float moonAboveHorizon = smoothstep(-0.03, 0.06, uMoonDir.y) * smoothstep(-0.015, 0.025, dir.y);
+        float moonDayFade = smoothstep(0.16, -0.05, uSunDir.y);
+        float moonVis = moonAboveHorizon * moonDayFade;
+
+        if (moonVis > 0.005) {
+          float moonAngle = acos(clamp(moonCos, -1.0, 1.0));
+          float moonHalo = pow(max(moonCos, 0.0), 18.0) * 0.14 + pow(max(moonCos, 0.0), 160.0) * 0.34;
+          sky += vec3(0.50, 0.68, 0.96) * moonHalo * moonVis;
+
+          float ringDist = abs(moonAngle - 0.24);
+          float moonRing = exp(-ringDist * ringDist * 180.0) * clamp(uMistDensity * 0.85, 0.15, 1.0);
+          sky += vec3(0.32, 0.46, 0.72) * moonRing * 0.12 * moonVis;
+
+          float moonAngularR = 0.035;
+          if (moonCos > cos(moonAngularR * 1.4)) {
+            vec3 mUp = abs(uMoonDir.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            vec3 mRight = normalize(cross(mUp, uMoonDir));
+            vec3 mTrueUp = cross(uMoonDir, mRight);
+            vec2 mUV = vec2(dot(dir, mRight), dot(dir, mTrueUp)) / moonAngularR;
+            float r2 = dot(mUV, mUV);
+            if (r2 < 1.0) {
+              float mz = sqrt(max(1.0 - r2, 0.0));
+              vec3 sphereN = normalize(vec3(mUV, mz));
+              float maria = cloudFbm(mUV * 3.1 + vec2(1.4, -0.8));
+              float craters = vnoise(mUV * 12.0) * 0.5 + vnoise(mUV * 26.0) * 0.3 + vnoise(mUV * 52.0) * 0.2;
+              float albedo = mix(0.46, 0.92, smoothstep(0.32, 0.72, maria));
+              albedo *= (0.80 + 0.30 * craters);
+              vec3 phaseLight = normalize(vec3(0.52, 0.24, 0.82));
+              float phase = smoothstep(-0.18, 0.55, dot(sphereN, phaseLight));
+              float limb = pow(mz, 0.38);
+              vec3 moonCol = vec3(0.82, 0.90, 1.0) * albedo * (0.14 + 0.86 * phase) * limb * 1.85;
+              float edgeAA = smoothstep(1.0, 0.92, sqrt(r2));
+              sky = mix(sky, moonCol, edgeAA * moonVis);
+            }
+          }
+        }
+
+        // Volumetric-Style Procedural Clouds with Silver Linings & Shadow-Side Tint
+        if (dir.y > 0.012) {
+          float cloudAlt = 1.0 / (dir.y + 0.14);
+          vec2 cloudUV = dir.xz * cloudAlt * 0.42 + vec2(uTime * 0.0085, uTime * 0.0042);
+
+          float cBase = cloudFbm(cloudUV * 1.4);
+          float cDetail = cloudFbm(cloudUV * 3.8 + vec2(cBase * 0.7, -uTime * 0.004));
+          float density = smoothstep(0.56 - uCloudCover * 0.28, 0.84 - uCloudCover * 0.15, cBase * 0.74 + cDetail * 0.26);
+
+          vec3 mainLight = uSunDir.y > 0.0 ? uSunDir : uMoonDir;
+          vec2 lightStep = mainLight.xz * 0.068;
+          float cLitSample = cloudFbm((cloudUV + lightStep) * 1.4);
+          float edgeLit = clamp((cBase - cLitSample) * 3.8 + 0.46, 0.0, 1.0);
+
+          float forwardScatter = pow(max(dot(dir, mainLight), 0.0), 7.0);
+          float silverLining = smoothstep(0.08, 0.48, density) * smoothstep(0.88, 0.35, density) * forwardScatter;
+
+          vec3 shadowSide = uCloudTint * mix(vec3(0.82, 0.86, 0.96), vec3(0.92, 0.94, 1.0), up);
+          vec3 cloudCol = mix(shadowSide, uCloudLit, edgeLit);
+          cloudCol += uSunGlowColor * (forwardScatter * 0.38 + silverLining * 0.85) * sunElevFade * clamp(uSunIntensity, 0.0, 1.4);
+          cloudCol += vec3(0.45, 0.62, 0.92) * silverLining * 0.55 * moonVis;
+
+          float horizonFade = smoothstep(0.012, 0.22, dir.y);
+          float cloudAlpha = density * horizonFade * 0.88;
+          sky = mix(sky, cloudCol, cloudAlpha);
+        }
+
+        // Below-horizon mirror blend to prevent any seam
+        if (dir.y < 0.0) {
+          sky = mix(uHorizonColor, uHorizonColor * 0.58, clamp(-dir.y * 5.0, 0.0, 1.0));
+        }
+
+        gl_FragColor = vec4(sky, 1.0);
+      }
+    `;
+
+    /* =========================================================================
+       6. GROUND / THATCH / SOIL & FAR GRASS CARPET IMPOSTOR SHADER
+       ========================================================================= */
+    const GROUND_VERT = /* glsl */ `
+      uniform vec2 uCenterXZ;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        vec3 pos = position;
+        vec2 worldXZ = pos.xz + uCenterXZ;
+        // LOD-FIX: Lower ground by 4 cm so grass roots sit flush without z-fighting
+        float h = getTerrainHeight(worldXZ) - 0.04;
+        vec3 wp = vec3(worldXZ.x, h, worldXZ.y);
+        vWorldPos = wp;
+        vNormal = getTerrainNormal(worldXZ);
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }
+    `;
+
+    const GROUND_FRAG = /* glsl */ `
+      precision highp float;
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+
+      uniform float uTime;
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+      uniform vec3 uMoonColor;
+      uniform float uMoonIntensity;
+      uniform vec3 uHemiSky;
+      uniform vec3 uHemiGround;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uFogColor;
+      uniform vec3 uSunGlowColor;
+      uniform vec3 uMistColor;
+      uniform float uFogDensity;
+      uniform float uMistDensity;
+      uniform float uCloudCover;
+      uniform float uWindStrength;
+      uniform float uGrassSat;
+      uniform float uDewIntensity;
+      // LOD-FIX
+      uniform float uDirtVisibility;
+      uniform float uFarGrassDetail;
+      uniform float uShowLodRings;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        vec2 xz = vWorldPos.xz;
+        float dist = length(vWorldPos - uCamPos);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 N = normalize(vNormal);
+
+        // Near-field dark thatch + soil base
+        float microNoise = vnoise(xz * 6.5) * 0.6 + vnoise(xz * 21.0) * 0.4;
+        float soilPatch = getSoilPatchMask(xz);
+        vec3 darkSoil = mix(vec3(0.055, 0.042, 0.028), vec3(0.095, 0.072, 0.046), microNoise);
+        vec3 thatchGreen = mix(vec3(0.042, 0.068, 0.024), vec3(0.088, 0.118, 0.042), microNoise);
+        // LOD-FIX: Multiply darkSoil blend by uDirtVisibility
+        vec3 nearBase = mix(thatchGreen, darkSoil, soilPatch * 0.82 * uDirtVisibility);
+
+        // Far-field procedural Grass Carpet / Impostor Layer (LOD 3 / Ground)
+        vec2 windUV = xz * 0.065 - vec2(uTime * 0.42, uTime * 0.24) * (0.4 + uWindStrength * 0.7);
+        float windWave = fbm3(windUV);
+        float meadowMacro = fbm3(xz * 0.018);
+        float bladeGrain = vnoise(xz * 2.8 + vec2(windWave * 0.8, 0.0));
+
+        // LOD-FIX: Far Grass Detail slider controls meso/micro octaves on the ground carpet
+        vec3 lushFar = mix(vec3(0.078, 0.185, 0.045), vec3(0.168, 0.275, 0.062), mix(0.5, meadowMacro, clamp(uFarGrassDetail, 0.0, 1.5)));
+        float mesoPatch = smoothstep(0.66, 0.88, fbm3(xz * 0.032 + 5.1)) * 0.45 * uFarGrassDetail;
+        lushFar = mix(lushFar, vec3(0.23, 0.21, 0.085), clamp(mesoPatch, 0.0, 0.85));
+        float microGrain = mix(1.0, 0.76 + 0.42 * bladeGrain, clamp(uFarGrassDetail, 0.0, 2.0));
+        float mesoWave = mix(1.0, 0.86 + 0.28 * windWave, clamp(uFarGrassDetail, 0.0, 1.5));
+        lushFar *= microGrain * mesoWave;
+
+        float farBlend = smoothstep(14.0, 58.0, dist);
+        vec3 albedo = mix(nearBase, lushFar, farBlend);
+
+        float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
+        albedo = mix(vec3(lum), albedo, uGrassSat);
+
+        // Strict horizon gating for Sun & Moon lights + moon self-shadowing
+        float sunVis = smoothstep(-0.02, 0.05, uSunDir.y);
+        float moonVis = smoothstep(-0.02, 0.05, uMoonDir.y);
+        float cloudShad = getCloudShadow(xz, uTime, uCloudCover);
+        float sunSelfShad = getTerrainSelfShadow(vWorldPos, uSunDir);
+        float moonSelfShad = getTerrainSelfShadow(vWorldPos, uMoonDir);
+
+        float sunNdotL = max(dot(N, uSunDir), 0.0);
+        float moonNdotL = max(dot(N, uMoonDir), 0.0);
+        float rootAO = mix(0.46, 0.92, farBlend);
+
+        vec3 sunLight = uSunColor * uSunIntensity * sunVis * sunNdotL * cloudShad * sunSelfShad;
+        vec3 moonLight = uMoonColor * uMoonIntensity * moonVis * moonNdotL * (0.62 + 0.38 * cloudShad) * moonSelfShad;
+        vec3 hemi = mix(uHemiGround, uHemiSky, N.y * 0.5 + 0.5) * 0.86;
+
+        float noonDamp = 1.0 - smoothstep(0.32, 0.85, uSunDir.y) * 0.55;
+        vec3 activeLightDir = sunVis > 0.05 ? uSunDir : uMoonDir;
+        vec3 activeLightCol = sunVis > 0.05 ? uSunColor * uSunIntensity * sunVis : uMoonColor * uMoonIntensity * moonVis;
+        float activeShad = sunVis > 0.05 ? cloudShad * sunSelfShad : (0.65 + 0.35 * cloudShad) * moonSelfShad;
+
+        float backLit = pow(clamp(dot(V, -activeLightDir), 0.0, 1.0), 3.0) * farBlend;
+        vec3 sss = albedo * activeLightCol * backLit * 0.52 * noonDamp * activeShad;
+
+        vec3 H = normalize(activeLightDir + V);
+        float specBand = pow(max(dot(N, H), 0.0), 22.0) * (0.10 + 0.22 * uDewIntensity) * noonDamp * farBlend;
+
+        vec3 color = albedo * (hemi + sunLight + moonLight) * rootAO + sss + activeLightCol * specBand * activeShad;
+
+        color = applyAtmosphericFog(
+          color, vWorldPos, uCamPos, uSunDir, uMoonDir,
+          uFogColor, uSunGlowColor, uMistColor,
+          uFogDensity, uMistDensity, uSunIntensity, uMoonIntensity
+        );
+
+        // LOD-FIX: Smoothly dissolve the 1500m radial disc outer rim into the sky horizon gradient
+        float edgeBlend = smoothstep(750.0, 1460.0, dist);
+        vec3 viewDir = normalize(vWorldPos - uCamPos);
+        float sunAzimDot = dot(normalize(viewDir.xz + vec2(0.0001)), normalize(uSunDir.xz + vec2(0.0001)));
+        float lowSunWeight = smoothstep(-0.08, 0.12, uSunDir.y) * smoothstep(0.60, 0.05, uSunDir.y);
+        vec3 skyHorizonTarget = uHorizonColor * 1.14
+          + vec3(-0.08, 0.02, 0.14) * clamp(-sunAzimDot, 0.0, 1.0) * lowSunWeight
+          + uSunGlowColor * 0.18 * pow(max(sunAzimDot, 0.0), 2.0) * lowSunWeight;
+        color = mix(color, max(skyHorizonTarget, vec3(0.0)), edgeBlend);
+
+        // LOD-FIX: Optional R3 yellow debug tint on ground when Show LOD Rings is enabled
+        if (uShowLodRings > 0.5) {
+          color = mix(color, vec3(1.0, 0.92, 0.2), 0.28);
+        }
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `;
+
+    /* =========================================================================
+       7. 3D GRASS BLADE SHADER (CALIBRATED NOON SPEC/SSS & COLOR TEMP)
+       ========================================================================= */
+    const GRASS_VERT = /* glsl */ `
+      attribute vec2 aOffset;
+      attribute vec4 aParams;
+      attribute vec4 aDetails;
+
+      uniform vec2 uChunkOrigin;
+      uniform float uTime;
+      uniform float uWindStrength;
+      uniform float uBladeLengthScale;
+      uniform vec3 uCamPos;
+      uniform float uFadeStart;
+      uniform float uFadeEnd;
+      // LOD-FIX
+      uniform float uWidthMul;
+      uniform float uIsTuft;
+
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying float vClumpAO;
+      varying float vBladeType;
+      varying float vSeed;
+      varying float vColorPatch;
+      varying float vFade;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        vec2 worldXZ = uChunkOrigin + aOffset;
+
+        // LOD-FIX: World-position jitter so repeated chunk data never looks tiled
+        float worldJitter = hash12(worldXZ * 13.7);
+        vec2 worldJitter2 = hash22(worldXZ * 13.7 + vec2(4.1, 9.7));
+        float distToCam = length(worldXZ - uCamPos.xz);
+
+        vFade = 1.0 - smoothstep(uFadeStart, uFadeEnd, distToCam);
+
+        // LOD-FIX: Removed soilScale shrink and vFade height multiplication; apply ±15% world height jitter
+        float heightJitter = mix(0.85, 1.15, worldJitter);
+        float hScale = aParams.y * uBladeLengthScale * heightJitter;
+        float wScale;
+
+        // LOD-FIX: R2 tufts thin with distance and widen survivors by 1/sqrt(keepFraction)
+        if (uIsTuft > 0.5) {
+          float distKeep = mix(1.0, 0.32, smoothstep(85.0, 320.0, distToCam));
+          float tuftRnd = hash12(worldXZ * 7.31 + vec2(aDetails.y, aParams.x));
+          if (tuftRnd > distKeep) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
+          float distWidth = mix(1.0, 3.0, smoothstep(70.0, 330.0, distToCam));
+          wScale = aParams.z * distWidth * (1.0 / sqrt(distKeep)) * uWidthMul;
+        } else {
+          wScale = aParams.z * uWidthMul * (0.7 + 0.3 * vFade);
+        }
+
+        float t = uv.y;
+        vUv = vec2(uv.x, t);
+        vClumpAO = aDetails.z;
+        vBladeType = aDetails.w;
+        vSeed = fract(aDetails.y + worldJitter2.x * 0.65);
+        vColorPatch = fbm3(worldXZ * 0.055);
+
+        if (hScale < 0.01) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+
+        float terrainH = getTerrainHeight(worldXZ);
+        vec3 terrainN = getTerrainNormal(worldXZ);
+
+        vec3 localPos = position;
+        localPos.x *= wScale;
+        localPos.y *= hScale;
+        localPos.z *= wScale;
+
+        float bend = aParams.w * (0.45 + 0.55 * hScale) * (1.0 - 0.72 * uIsTuft);
+        float droop = bend * t * t;
+        localPos.z += droop;
+        localPos.y -= droop * droop * 0.28;
+
+        float twistAngle = aDetails.x * t * (1.0 - 0.8 * uIsTuft);
+        float ct = cos(twistAngle);
+        float st = sin(twistAngle);
+        localPos.xz = mat2(ct, -st, st, ct) * localPos.xz;
+
+        // LOD-FIX: Extra yaw derived from world position
+        float yaw = aParams.x + (worldJitter2.y - 0.5) * 2.2;
+        float cy = cos(yaw);
+        float sy = sin(yaw);
+        mat2 rotYaw = mat2(cy, -sy, sy, cy);
+        localPos.xz = rotYaw * localPos.xz;
+
+        vec3 localN = normal;
+        localN.xz = mat2(ct, -st, st, ct) * localN.xz;
+        localN = normalize(localN + vec3(0.0, 0.35 * bend * t, 0.0));
+        localN.xz = rotYaw * localN.xz;
+
+        vec3 upVec = normalize(mix(vec3(0.0, 1.0, 0.0), terrainN, 0.35));
+        vec3 rightAxis = normalize(cross(upVec, vec3(0.0, 0.0, 1.0)));
+        vec3 fwdAxis = cross(rightAxis, upVec);
+        vec3 alignedPos = rightAxis * localPos.x + upVec * localPos.y + fwdAxis * localPos.z;
+        vec3 alignedN = normalize(rightAxis * localN.x + upVec * localN.y + fwdAxis * localN.z);
+
+        // Layered vertex-shader wind + gust fronts + spring-damper flutter
+        vec2 windDir = normalize(vec2(0.86, 0.51));
+        float dirShift = sin(uTime * 0.22 + worldXZ.x * 0.02) * 0.28;
+        float cs = cos(dirShift), ss = sin(dirShift);
+        windDir = mat2(cs, -ss, ss, cs) * windDir;
+
+        float gustWave = fbm3(worldXZ * 0.048 - windDir * uTime * (0.95 + uWindStrength * 0.65));
+        float gustFront = smoothstep(0.32, 0.82, gustWave);
+
+        float bladeFreq = 2.6 + vSeed * 3.8;
+        float flutter = sin(uTime * bladeFreq + worldXZ.x * 0.7 + worldXZ.y * 0.5) * 0.12
+                      + sin(uTime * bladeFreq * 1.93 + vSeed * 19.0) * 0.05;
+
+        float windForce = (0.14 + gustFront * 0.86) * uWindStrength;
+        float bendFactor = pow(t, 1.75) * hScale;
+
+        vec2 windDisp = windDir * (windForce * 0.52 + flutter * (0.35 + windForce * 0.65)) * bendFactor;
+        vec2 perpDir = vec2(-windDir.y, windDir.x);
+        windDisp += perpDir * sin(uTime * (1.8 + vSeed * 2.1) + gustWave * 6.0) * 0.09 * windForce * bendFactor;
+
+        alignedPos.xz += windDisp;
+        alignedPos.y -= dot(windDisp, windDisp) * 0.35 / max(hScale, 0.2);
+        alignedN = normalize(alignedN + vec3(windDisp.x, 0.0, windDisp.y) * 0.45);
+
+        vec3 worldPos = vec3(worldXZ.x, terrainH - 0.03, worldXZ.y) + alignedPos;
+        vWorldPos = worldPos;
+        vNormal = alignedN;
+
+        gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+      }
+    `;
+
+    const GRASS_FRAG = /* glsl */ `
+      precision highp float;
+
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying float vClumpAO;
+      varying float vBladeType;
+      varying float vSeed;
+      varying float vColorPatch;
+      varying float vFade;
+
+      uniform float uTime;
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+      uniform vec3 uMoonColor;
+      uniform float uMoonIntensity;
+      uniform vec3 uHemiSky;
+      uniform vec3 uHemiGround;
+      uniform vec3 uFogColor;
+      uniform vec3 uSunGlowColor;
+      uniform vec3 uMistColor;
+      uniform float uFogDensity;
+      uniform float uMistDensity;
+      uniform float uCloudCover;
+      uniform float uDewIntensity;
+      uniform float uGrassSat;
+      // LOD-FIX: Per-ring dithered cross-fade & debug tint uniforms
+      uniform float uFadeInStart;
+      uniform float uFadeInEnd;
+      uniform float uFadeOutStart;
+      uniform float uFadeOutEnd;
+      uniform float uDitherComplement;
+      uniform float uShowLodRings;
+      uniform vec3 uLodTint;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        // LOD-FIX: Complementary screen-door dithering using Interleaved Gradient Noise
+        float fragDist = length(vWorldPos.xz - uCamPos.xz);
+        float fadeIn = (uFadeInEnd > uFadeInStart) ? smoothstep(uFadeInStart, uFadeInEnd, fragDist) : 1.0;
+        float fadeOut = 1.0 - smoothstep(uFadeOutStart, uFadeOutEnd, fragDist);
+        float alphaCoverage = fadeIn * fadeOut;
+        if (alphaCoverage <= 0.001) discard;
+        if (alphaCoverage < 0.999) {
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          float ditherVal = mix(ign, 1.0 - ign, uDitherComplement);
+          if (ditherVal > alphaCoverage) discard;
+        }
+
+        float t = vUv.y;
+        float u = vUv.x;
+
+        if (vBladeType > 0.72 && t > 0.80) {
+          float notch = abs(u - 0.5);
+          if (notch < (t - 0.80) * 1.15) discard;
+        }
+
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 N = normalize(vNormal);
+        if (!gl_FrontFacing) N = -N;
+
+        float midribGroove = sin(u * PI * 2.0) * 0.16 + sin(u * PI * 14.0) * 0.035;
+        vec3 T = normalize(cross(N, vec3(0.0, 1.0, 0.0) + vec3(0.001)));
+        N = normalize(N + T * midribGroove);
+
+        // Chlorophyll palette & root-to-tip gradient
+        float spectral = fract(vSeed * 1.73 + vColorPatch * 0.45);
+        vec3 rootCol = mix(vec3(0.042, 0.068, 0.022), vec3(0.064, 0.078, 0.030), vSeed);
+        vec3 midGreen = mix(vec3(0.068, 0.205, 0.044), vec3(0.135, 0.252, 0.048), spectral);
+        vec3 tipGreen = mix(vec3(0.165, 0.320, 0.060), vec3(0.255, 0.358, 0.074), spectral);
+
+        vec3 baseCol = mix(rootCol, midGreen, smoothstep(0.04, 0.45, t));
+        baseCol = mix(baseCol, tipGreen, smoothstep(0.45, 0.96, t));
+
+        if (vBladeType > 0.56 && vBladeType <= 0.88) {
+          float dryTip = smoothstep(0.68, 0.98, t);
+          baseCol = mix(baseCol, vec3(0.36, 0.29, 0.11), dryTip * 0.75);
+        }
+
+        if (vBladeType > 0.88) {
+          vec3 dryRoot = vec3(0.13, 0.095, 0.048);
+          vec3 dryTipCol = vec3(0.42, 0.34, 0.17);
+          baseCol = mix(dryRoot, dryTipCol, smoothstep(0.05, 0.95, t));
+        }
+
+        float midrib = exp(-pow((u - 0.5) * 9.0, 2.0));
+        baseCol *= (0.94 + 0.12 * midrib);
+
+        float luma = dot(baseCol, vec3(0.299, 0.587, 0.114));
+        baseCol = mix(vec3(luma), baseCol, uGrassSat);
+
+        // Horizon-gated Sun/Moon lighting + calibrated Noon sheen/SSS
+        float sunVis = smoothstep(-0.02, 0.05, uSunDir.y);
+        float moonVis = smoothstep(-0.02, 0.05, uMoonDir.y);
+        float cloudShad = getCloudShadow(vWorldPos.xz, uTime, uCloudCover);
+        float sunSelfShad = getTerrainSelfShadow(vWorldPos, uSunDir);
+        float moonSelfShad = getTerrainSelfShadow(vWorldPos, uMoonDir);
+
+        float noonDamp = 1.0 - smoothstep(0.32, 0.86, uSunDir.y) * 0.56;
+        float lowSunBoost = smoothstep(0.42, 0.04, uSunDir.y) * sunVis;
+
+        // Contact shadows at blade roots + clump interior AO
+        float rootAO = smoothstep(0.0, 0.44, t);
+        float ao = mix(0.20, 1.0, rootAO) * mix(0.60, 1.0, vClumpAO);
+
+        // Sun diffuse + strong warm back-lit subsurface translucency at low sun
+        float sunDiff = max(dot(N, uSunDir) * 0.65 + 0.35, 0.0);
+        float sunBack = pow(clamp(dot(V, -uSunDir + N * 0.24), 0.0, 1.0), 3.0);
+        float thickness = mix(0.22, 1.0, t);
+        vec3 sssTint = mix(vec3(0.38, 0.64, 0.11), vec3(0.62, 0.50, 0.20), step(0.88, vBladeType));
+        float sssGain = mix(0.55, 1.48, lowSunBoost) * noonDamp;
+        vec3 sunSSS = sssTint * uSunColor * uSunIntensity * sunVis * (sunBack * sssGain + 0.10 * noonDamp) * thickness * cloudShad * sunSelfShad;
+
+        // Moon diffuse + softer cool bluish translucency & rim under moonlight
+        float moonDiff = max(dot(N, uMoonDir) * 0.65 + 0.35, 0.0);
+        float moonBack = pow(clamp(dot(V, -uMoonDir + N * 0.24), 0.0, 1.0), 3.0);
+        vec3 moonSSS = vec3(0.22, 0.40, 0.56) * uMoonColor * uMoonIntensity * moonVis * moonBack * 0.85 * thickness * moonSelfShad;
+
+        // Active directional specular sheen, Fresnel rim & light-facing highlight band
+        vec3 activeDir = sunVis > 0.05 ? uSunDir : uMoonDir;
+        vec3 activeCol = sunVis > 0.05 ? uSunColor * uSunIntensity * sunVis : uMoonColor * uMoonIntensity * moonVis;
+        float activeShad = sunVis > 0.05 ? cloudShad * sunSelfShad : (0.65 + 0.35 * cloudShad) * moonSelfShad;
+        float activeNoonDamp = sunVis > 0.05 ? noonDamp : 0.85;
+
+        vec3 H = normalize(activeDir + V);
+        float spec = pow(max(dot(N, H), 0.0), 42.0) * (0.16 + 0.24 * t) * activeNoonDamp;
+        float fieldBand = pow(max(dot(V, -activeDir), 0.0), 6.0) * 0.08 * activeNoonDamp;
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+        vec3 rim = activeCol * fresnel * mix(0.24, 0.58, lowSunBoost + moonVis * 0.45) * (0.35 + 0.65 * t) * activeShad;
+
+        // Sparkling dew droplets (stronger at dawn and under moonlight)
+        vec3 dewGlint = vec3(0.0);
+        if (uDewIntensity > 0.04 && t > 0.20) {
+          float dewCell = hash12(vec2(floor(vSeed * 97.0), floor(t * 14.0)));
+          float dewMask = smoothstep(0.83, 0.96, dewCell) * smoothstep(0.20, 0.78, t);
+          float sparkle = pow(max(dot(N, H), 0.0), 115.0) * 3.8 + fresnel * 0.75;
+          dewGlint = (activeCol + vec3(0.18)) * dewMask * sparkle * uDewIntensity * activeShad;
+        }
+
+        // Sky-colored ambient + warm soil bounce + cool shadow temperature contrast
+        vec3 hemi = mix(uHemiGround, uHemiSky, N.y * 0.5 + 0.5) * 0.92;
+        vec3 coolShadowShift = vec3(0.86, 0.94, 1.14);
+        float shadowAmt = 1.0 - clamp(sunDiff * cloudShad * sunSelfShad, 0.0, 1.0);
+        hemi = mix(hemi, hemi * coolShadowShift, shadowAmt * lowSunBoost * 0.55);
+
+        vec3 direct = (uSunColor * uSunIntensity * sunVis * sunDiff * cloudShad * sunSelfShad)
+                    + (uMoonColor * uMoonIntensity * moonVis * moonDiff * (0.62 + 0.38 * cloudShad) * moonSelfShad);
+
+        vec3 color = baseCol * (hemi + direct) * ao
+                   + (sunSSS + moonSSS) * (0.45 + 0.55 * rootAO)
+                   + activeCol * (spec + fieldBand) * activeShad * rootAO
+                   + rim * rootAO
+                   + dewGlint;
+
+        // Soft highlight protection on grass so blades retain natural chlorophyll saturation
+        color = color / (1.0 + max(color - vec3(1.35), vec3(0.0)) * 0.25);
+
+        color = applyAtmosphericFog(
+          color, vWorldPos, uCamPos, uSunDir, uMoonDir,
+          uFogColor, uSunGlowColor, uMistColor,
+          uFogDensity, uMistDensity, uSunIntensity, uMoonIntensity
+        );
+
+        // LOD-FIX: Optional subtle debug tint per LOD ring (R0 red, R1 green, R2 blue)
+        if (uShowLodRings > 0.5) {
+          color = mix(color, uLodTint, 0.32);
+        }
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `;
+
+    /* =========================================================================
+       8. WILDFLOWERS, CLOVER, DANDELIONS & SEED HEADS SHADER
+       ========================================================================= */
+    const FLORA_VERT = /* glsl */ `
+      attribute vec2 aOffset;
+      attribute vec4 aFlora;
+
+      uniform vec2 uCenterSnap;
+      uniform float uTime;
+      uniform float uWindStrength;
+      uniform float uBladeLengthScale;
+      uniform vec3 uCamPos;
+
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vSpecies;
+      varying float vSeed;
+      varying float vFade;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        vec2 worldXZ = uCenterSnap + aOffset;
+        float dist = length(worldXZ - uCamPos.xz);
+        vFade = 1.0 - smoothstep(24.0, 44.0, dist);
+        vUv = uv;
+        vSpecies = aFlora.z;
+        vSeed = aFlora.w;
+
+        if (vFade < 0.02) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+
+        float terrainH = getTerrainHeight(worldXZ);
+        float h = aFlora.y * (0.6 + 0.4 * uBladeLengthScale) * vFade;
+
+        float isClover = step(3.5, vSpecies);
+        vec3 localPos = position;
+        if (isClover > 0.5) {
+          localPos.xz *= 0.14;
+          localPos.y *= 0.11;
+        } else {
+          localPos.xz *= mix(0.055, 0.085, vSeed);
+          localPos.y *= h;
+        }
+
+        float cy = cos(aFlora.x), sy = sin(aFlora.x);
+        localPos.xz = mat2(cy, -sy, sy, cy) * localPos.xz;
+
+        vec2 windDir = normalize(vec2(0.86, 0.51));
+        float gust = fbm3(worldXZ * 0.048 - windDir * uTime * (0.95 + uWindStrength * 0.65));
+        float sway = (0.14 + smoothstep(0.32, 0.82, gust) * 0.86) * uWindStrength;
+        float bend = uv.y * uv.y * h * (1.0 - isClover * 0.8);
+        localPos.xz += windDir * sway * 0.48 * bend;
+        localPos.xz += vec2(-windDir.y, windDir.x) * sin(uTime * 3.1 + vSeed * 17.0) * 0.06 * sway * bend;
+
+        vec3 wp = vec3(worldXZ.x, terrainH - 0.02, worldXZ.y) + localPos;
+        vWorldPos = wp;
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }
+    `;
+
+    const FLORA_FRAG = /* glsl */ `
+      precision highp float;
+
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vSpecies;
+      varying float vSeed;
+      varying float vFade;
+
+      uniform float uTime;
+      uniform vec3 uCamPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+      uniform vec3 uMoonColor;
+      uniform float uMoonIntensity;
+      uniform vec3 uHemiSky;
+      uniform vec3 uHemiGround;
+      uniform vec3 uFogColor;
+      uniform vec3 uSunGlowColor;
+      uniform vec3 uMistColor;
+      uniform float uFogDensity;
+      uniform float uMistDensity;
+      uniform float uCloudCover;
+      uniform float uGrassSat;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        vec2 p = vUv - vec2(0.5, 0.0);
+        float alpha = 0.0;
+        vec3 col = vec3(0.14, 0.24, 0.07);
+
+        if (vSpecies >= 3.5) {
+          vec2 c = vUv - 0.5;
+          float ang = atan(c.y, c.x);
+          float r = length(c);
+          float leaf = 0.32 + 0.14 * cos(ang * 3.0);
+          if (r > leaf) discard;
+          col = mix(vec3(0.08, 0.21, 0.06), vec3(0.16, 0.30, 0.10), r / leaf);
+          alpha = 1.0;
+        } else {
+          float stemW = 0.055 * (1.0 - vUv.y * 0.4);
+          bool isStem = abs(p.x) < stemW && vUv.y < 0.78;
+          vec2 headP = (vUv - vec2(0.5, 0.80)) * vec2(1.0, 1.45);
+          float hr = length(headP);
+
+          if (vSpecies < 0.5) {
+            float ang = atan(headP.y, headP.x);
+            float petals = 0.24 + 0.08 * cos(ang * 7.0);
+            if (hr < 0.09) {
+              col = vec3(0.95, 0.76, 0.14); alpha = 1.0;
+            } else if (hr < petals) {
+              col = vec3(0.94, 0.94, 0.90); alpha = 1.0;
+            } else if (isStem) {
+              col = vec3(0.12, 0.22, 0.06); alpha = 1.0;
+            }
+          } else if (vSpecies < 1.5) {
+            if (vSeed > 0.5) {
+              float fluff = 0.26 + 0.04 * sin(atan(headP.y, headP.x) * 16.0);
+              if (hr < fluff) {
+                col = mix(vec3(0.84, 0.86, 0.82), vec3(0.96, 0.95, 0.92), smoothstep(0.05, fluff, hr));
+                alpha = 1.0;
+              } else if (isStem) {
+                col = vec3(0.14, 0.23, 0.07); alpha = 1.0;
+              }
+            } else {
+              if (hr < 0.22) {
+                col = mix(vec3(0.82, 0.56, 0.04), vec3(0.96, 0.80, 0.12), hr / 0.22);
+                alpha = 1.0;
+              } else if (isStem) {
+                col = vec3(0.12, 0.21, 0.06); alpha = 1.0;
+              }
+            }
+          } else if (vSpecies < 2.5) {
+            float bell = 0.22 + 0.06 * sin(atan(headP.y, headP.x) * 5.0);
+            if (hr < bell) {
+              col = mix(vec3(0.45, 0.34, 0.78), vec3(0.70, 0.56, 0.94), hr / bell);
+              alpha = 1.0;
+            } else if (isStem) {
+              col = vec3(0.11, 0.20, 0.07); alpha = 1.0;
+            }
+          } else {
+            vec2 sp = (vUv - vec2(0.5, 0.76)) * vec2(2.6, 1.0);
+            float grain = sin(vUv.y * 55.0) * 0.04;
+            if (length(sp) < 0.24 + grain) {
+              col = mix(vec3(0.56, 0.44, 0.21), vec3(0.80, 0.68, 0.38), vUv.y);
+              alpha = 1.0;
+            } else if (isStem) {
+              col = vec3(0.24, 0.26, 0.10); alpha = 1.0;
+            }
+          }
+        }
+
+        if (alpha < 0.5) discard;
+
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(lum), col, 0.45 + 0.55 * uGrassSat);
+
+        float sunVis = smoothstep(-0.02, 0.05, uSunDir.y);
+        float moonVis = smoothstep(-0.02, 0.05, uMoonDir.y);
+        float cloudShad = getCloudShadow(vWorldPos.xz, uTime, uCloudCover);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 activeDir = sunVis > 0.05 ? uSunDir : uMoonDir;
+        vec3 activeCol = sunVis > 0.05 ? uSunColor * uSunIntensity * sunVis : uMoonColor * uMoonIntensity * moonVis;
+        float backGlow = pow(clamp(dot(V, -activeDir), 0.0, 1.0), 3.0) * 0.72;
+
+        vec3 hemi = mix(uHemiGround, uHemiSky, 0.65);
+        vec3 lit = col * (hemi + activeCol * (0.64 + backGlow) * cloudShad) * (0.55 + 0.45 * vUv.y);
+
+        lit = applyAtmosphericFog(
+          lit, vWorldPos, uCamPos, uSunDir, uMoonDir,
+          uFogColor, uSunGlowColor, uMistColor,
+          uFogDensity, uMistDensity, uSunIntensity, uMoonIntensity
+        );
+
+        gl_FragColor = vec4(lit, 1.0);
+      }
+    `;
+
+    /* =========================================================================
+       9. ATMOSPHERIC PARTICLES SHADER (FIREFLIES, POLLEN & DAYTIME INSECTS)
+       ========================================================================= */
+    const PARTICLE_VERT = /* glsl */ `
+      attribute vec3 aSeed; // x: phase, y: speed, z: size
+      uniform float uTime;
+      uniform vec3 uCamPos;
+      uniform float uFireflyStrength;
+      uniform float uPollenStrength;
+      uniform float uPixelRatio;
+
+      varying float vAlpha;
+      varying float vIsFirefly;
+      varying float vPulse;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        float boxSize = 42.0;
+        vec3 pos = position;
+        pos.x += sin(uTime * (0.28 + aSeed.y * 0.4) + aSeed.x * 19.0) * 2.2;
+        pos.z += cos(uTime * (0.24 + aSeed.y * 0.35) + aSeed.x * 23.0) * 2.2;
+        pos.x = mod(pos.x - uCamPos.x + boxSize * 0.5, boxSize) - boxSize * 0.5 + uCamPos.x;
+        pos.z = mod(pos.z - uCamPos.z + boxSize * 0.5, boxSize) - boxSize * 0.5 + uCamPos.z;
+
+        float groundH = getTerrainHeight(pos.xz);
+        float floatH = 0.25 + fract(aSeed.x * 3.7) * 2.4 + sin(uTime * (0.9 + aSeed.y) + aSeed.x * 31.0) * 0.32;
+        pos.y = groundH + floatH;
+
+        float dist = length(pos - uCamPos);
+        float edgeFade = 1.0 - smoothstep(12.0, 20.5, dist);
+
+        vIsFirefly = step(0.5, uFireflyStrength / max(uFireflyStrength + uPollenStrength, 0.001));
+        float pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (1.8 + aSeed.y * 2.4) + aSeed.x * 40.0), 2.0);
+        vPulse = mix(0.85, pulse, vIsFirefly);
+        vAlpha = max(uFireflyStrength, uPollenStrength) * edgeFade * vPulse;
+
+        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mvPos;
+        float baseSize = mix(10.0, 24.0, vIsFirefly) * aSeed.z * uPixelRatio;
+        gl_PointSize = clamp(baseSize / max(-mvPos.z, 0.5), 1.5, 22.0);
+      }
+    `;
+
+    const PARTICLE_FRAG = /* glsl */ `
+      precision highp float;
+      varying float vAlpha;
+      varying float vIsFirefly;
+      varying float vPulse;
+
+      uniform vec3 uSunGlowColor;
+
+      void main() {
+        if (vAlpha < 0.01) discard;
+        vec2 c = gl_PointCoord - 0.5;
+        float d = length(c);
+        if (d > 0.5) discard;
+
+        float glow = exp(-d * d * 18.0);
+        vec3 fireflyCol = vec3(0.76, 1.0, 0.34) * (1.5 + 1.3 * vPulse);
+        vec3 pollenCol = (uSunGlowColor + vec3(0.42, 0.36, 0.20)) * 1.1;
+        vec3 col = mix(pollenCol, fireflyCol, vIsFirefly);
+
+        gl_FragColor = vec4(col, glow * vAlpha);
+      }
+    `;
+
+    // Daytime Meadow Insects Shader (Fluttering Butterflies & Bees)
+    const INSECT_VERT = /* glsl */ `
+      attribute vec3 aSeed; // x: phase, y: species (<0.55 butterfly, >=0.55 bee), z: colorSeed
+      uniform float uTime;
+      uniform vec3 uCamPos;
+      uniform float uInsectStrength;
+      uniform float uPixelRatio;
+
+      varying float vAlpha;
+      varying float vSpecies;
+      varying float vColorSeed;
+      varying float vWingFlap;
+
+      ${GLSL_COMMON}
+
+      void main() {
+        if (uInsectStrength < 0.02) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          gl_PointSize = 0.0;
+          vAlpha = 0.0;
+          return;
+        }
+        float boxSize = 30.0;
+        vec3 pos = position;
+        float spd = aSeed.y < 0.55 ? 0.65 : 1.55;
+        pos.x += sin(uTime * spd + aSeed.x * 27.0) * 3.2 + cos(uTime * spd * 0.43 + aSeed.z * 11.0) * 1.4;
+        pos.z += cos(uTime * spd * 0.87 + aSeed.x * 19.0) * 3.2 + sin(uTime * spd * 0.51 + aSeed.z * 15.0) * 1.4;
+        pos.x = mod(pos.x - uCamPos.x + boxSize * 0.5, boxSize) - boxSize * 0.5 + uCamPos.x;
+        pos.z = mod(pos.z - uCamPos.z + boxSize * 0.5, boxSize) - boxSize * 0.5 + uCamPos.z;
+
+        float groundH = getTerrainHeight(pos.xz);
+        float bob = sin(uTime * (aSeed.y < 0.55 ? 3.4 : 6.5) + aSeed.x * 31.0) * 0.28;
+        pos.y = groundH + 0.55 + fract(aSeed.x * 5.1) * 1.45 + bob;
+
+        float dist = length(pos - uCamPos);
+        vAlpha = uInsectStrength * (1.0 - smoothstep(9.0, 15.0, dist)) * smoothstep(0.6, 1.4, dist);
+        vSpecies = aSeed.y;
+        vColorSeed = aSeed.z;
+        vWingFlap = sin(uTime * (aSeed.y < 0.55 ? 13.0 : 38.0) + aSeed.x * 50.0);
+
+        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mvPos;
+        float size = (aSeed.y < 0.55 ? 38.0 : 18.0) * uPixelRatio;
+        gl_PointSize = clamp(size / max(-mvPos.z, 0.8), 2.5, 22.0);
+      }
+    `;
+
+    const INSECT_FRAG = /* glsl */ `
+      precision highp float;
+      varying float vAlpha;
+      varying float vSpecies;
+      varying float vColorSeed;
+      varying float vWingFlap;
+
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+
+      void main() {
+        if (vAlpha < 0.02) discard;
+        vec2 p = gl_PointCoord - 0.5;
+
+        if (vSpecies < 0.55) {
+          // Butterfly silhouette with animated flapping wings
+          float wingScale = 0.45 + 0.55 * abs(vWingFlap);
+          vec2 wp = vec2(abs(p.x) / max(wingScale, 0.2), p.y);
+          float upperWing = length((wp - vec2(0.18, -0.09)) * vec2(1.4, 1.8));
+          float lowerWing = length((wp - vec2(0.14, 0.11)) * vec2(1.7, 2.0));
+          float body = length(p * vec2(7.0, 2.2));
+          float mask = max(smoothstep(0.28, 0.18, upperWing), smoothstep(0.24, 0.15, lowerWing));
+          if (mask < 0.2 && body > 0.32) discard;
+
+          vec3 wingCol = vColorSeed < 0.35
+            ? vec3(0.95, 0.88, 0.62)
+            : vColorSeed < 0.70
+              ? vec3(0.95, 0.52, 0.16)
+              : vec3(0.88, 0.92, 0.98);
+          vec3 col = body < 0.32 ? vec3(0.08, 0.06, 0.05) : wingCol * (0.65 + 0.35 * uSunIntensity) * uSunColor;
+          gl_FragColor = vec4(col, vAlpha * max(mask, step(body, 0.32)));
+        } else {
+          // Bumblebee / Honeybee
+          float body = length(p * vec2(2.6, 3.6));
+          if (body > 0.42) discard;
+          float stripe = step(0.0, sin(p.x * 36.0));
+          vec3 col = mix(vec3(0.10, 0.08, 0.05), vec3(0.92, 0.72, 0.14), stripe);
+          gl_FragColor = vec4(col * uSunColor, vAlpha * smoothstep(0.42, 0.28, body));
+        }
+      }
+    `;
+
+    /* =========================================================================
+       10. POST-PROCESSING SHADERS (BLOOM + HALF-RES FLARE/GOD RAYS + COMPOSITE)
+       ========================================================================= */
+    const FULLSCREEN_VERT = /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `;
+
+    // Pass 1: Bright-pass extraction for Bloom
+    const BLOOM_EXTRACT_FRAG = /* glsl */ `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform float uThreshold;
+
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        float brightness = max(c.r, max(c.g, c.b));
+        float soft = smoothstep(uThreshold, uThreshold + 0.55, brightness);
+        vec3 clamped = min(c * soft, vec3(2.4));
+        gl_FragColor = vec4(clamped, 1.0);
+      }
+    `;
+
+    // Pass 2: Separable 9-tap Gaussian Blur
+    const BLUR_FRAG = /* glsl */ `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform vec2 uDir;
+
+      void main() {
+        vec3 sum = texture2D(tDiffuse, vUv).rgb * 0.227027;
+        sum += texture2D(tDiffuse, vUv + uDir * 1.384615).rgb * 0.316216;
+        sum += texture2D(tDiffuse, vUv - uDir * 1.384615).rgb * 0.316216;
+        sum += texture2D(tDiffuse, vUv + uDir * 3.230769).rgb * 0.070270;
+        sum += texture2D(tDiffuse, vUv - uDir * 3.230769).rgb * 0.070270;
+        gl_FragColor = vec4(sum, 1.0);
+      }
+    `;
+
+    // Pass 3 (Half-Resolution): Volumetric God Rays + Physically-Inspired Lens Flare + Lens Dirt
+    const FX_HALF_FRAG = /* glsl */ `
+      precision highp float;
+      varying vec2 vUv;
+
+      uniform sampler2D tDepth;
+      uniform sampler2D tBloom;
+      uniform vec2 uResolution;
+      uniform float uTime;
+      // LOD-FIX: Linear depth uniforms for far-plane-independent sky mask
+      uniform float uNear;
+      uniform float uFar;
+      uniform vec2 uLightScreenPos;
+      uniform float uLightVisibility;
+      uniform vec3 uLightColor;
+      uniform float uIsMoon;
+      uniform float uGodRayStrength;
+      uniform float uFlareEnabled;
+      uniform float uFlareIntensity;
+      uniform float uLensDirt;
+
+      ${GLSL_COMMON}
+
+      // LOD-FIX
+      float linearizeDepth(float d) {
+        float z = d * 2.0 - 1.0;
+        return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+      }
+
+      // Hexagonal aperture SDF for realistic lens flare ghosts
+      float sdHex(vec2 p, float r) {
+        const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+        p = abs(p);
+        p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+        p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+        return length(p) * sign(p.y);
+      }
+
+      // Procedural lens dirt / dust bokeh specks
+      float sampleLensDirt(vec2 uv) {
+        float dirt = 0.0;
+        vec2 g1 = uv * 9.0;
+        vec2 id1 = floor(g1);
+        vec2 f1 = fract(g1) - 0.5;
+        vec2 r1 = hash22(id1);
+        float d1 = length(f1 - (r1 - 0.5) * 0.55);
+        dirt += smoothstep(0.24, 0.04, d1) * step(0.68, hash12(id1 + 3.1)) * 0.65;
+
+        vec2 g2 = uv * 23.0;
+        vec2 id2 = floor(g2);
+        vec2 f2 = fract(g2) - 0.5;
+        vec2 r2 = hash22(id2 + 19.4);
+        float d2 = length(f2 - (r2 - 0.5) * 0.6);
+        dirt += smoothstep(0.22, 0.03, d2) * step(0.76, hash12(id2 + 7.7)) * 0.45;
+
+        dirt += smoothstep(0.55, 0.85, fbm3(uv * 4.5 + vec2(1.7, 3.2))) * 0.35;
+        return clamp(dirt, 0.0, 1.0);
+      }
+
+      void main() {
+        vec3 accum = vec3(0.0);
+        if (uLightVisibility <= 0.002) {
+          gl_FragColor = vec4(0.0);
+          return;
+        }
+
+        float aspect = uResolution.x / max(uResolution.y, 1.0);
+        vec2 aspectVec = vec2(aspect, 1.0);
+
+        // 1. Volumetric-style God Rays
+        if (uGodRayStrength > 0.01) {
+          vec2 delta = (vUv - uLightScreenPos) * (1.0 / 16.0) * 0.88;
+          vec2 sampleUv = vUv;
+          float illum = 1.0;
+          vec3 shafts = vec3(0.0);
+          for (int i = 0; i < 16; i++) {
+            sampleUv -= delta;
+            vec2 clampedUv = clamp(sampleUv, 0.002, 0.998);
+            float sd = texture2D(tDepth, clampedUv).r;
+            // LOD-FIX: Use linear depth against uFar instead of hard-coded raw depth threshold
+            float linSd = linearizeDepth(sd);
+            float skyMask = smoothstep(uFar * 0.92, uFar * 0.97, linSd);
+            shafts += texture2D(tBloom, clampedUv).rgb * skyMask * illum;
+            illum *= 0.915;
+          }
+          accum += shafts * (0.052 * uGodRayStrength * uLightVisibility);
+        }
+
+        // 2. Physically-Inspired Lens Flare
+        if (uFlareEnabled > 0.5 && uFlareIntensity > 0.005) {
+          vec2 centerToLight = uLightScreenPos - vec2(0.5);
+          float lightFromCenter = length(centerToLight * aspectVec);
+          float edgeBoost = mix(0.52, 1.28, smoothstep(0.08, 0.55, lightFromCenter));
+          float moonScale = mix(1.0, 0.36, uIsMoon);
+          float flareGain = uFlareIntensity * uLightVisibility * edgeBoost * moonScale;
+
+          vec2 toFrag = (vUv - uLightScreenPos) * aspectVec;
+          float dLight = length(toFrag);
+
+          float veilingGlare = exp(-dLight * 3.8) * 0.22;
+          accum += uLightColor * veilingGlare * flareGain;
+
+          float streakH = exp(-abs(toFrag.y) * 52.0) * exp(-abs(toFrag.x) * 2.4) * 0.36;
+          vec3 anamorphicCol = mix(uLightColor, vec3(0.45, 0.72, 1.0), 0.35);
+          accum += anamorphicCol * streakH * flareGain;
+
+          float ang = atan(toFrag.y, toFrag.x);
+          float spikes = pow(abs(cos(ang * 3.0)), 24.0) * exp(-dLight * 6.5) * 0.28;
+          accum += (uLightColor + vec3(0.15)) * spikes * flareGain;
+
+          float ringR = 0.24;
+          float ringR_r = exp(-pow((dLight - ringR * 1.03) * 26.0, 2.0));
+          float ringR_g = exp(-pow((dLight - ringR) * 26.0, 2.0));
+          float ringR_b = exp(-pow((dLight - ringR * 0.97) * 26.0, 2.0));
+          accum += vec3(ringR_r, ringR_g, ringR_b) * uLightColor * 0.085 * flareGain;
+
+          // Multiple hexagonal & circular aperture ghosts (GLSL ES 1.00 compatible)
+          vec2 axis = vec2(0.5) - uLightScreenPos;
+          for (int i = 0; i < 5; i++) {
+            float gp = (i == 0) ? 0.45 : (i == 1) ? 0.92 : (i == 2) ? 1.38 : (i == 3) ? 1.85 : 2.35;
+            float gs = (i == 0) ? 0.045 : (i == 1) ? 0.085 : (i == 2) ? 0.036 : (i == 3) ? 0.115 : 0.055;
+            float gw = (i == 0) ? 0.12 : (i == 1) ? 0.09 : (i == 2) ? 0.14 : (i == 3) ? 0.065 : 0.085;
+
+            vec2 pR = (vUv - (uLightScreenPos + axis * (gp * 1.025))) * aspectVec;
+            vec2 pG = (vUv - (uLightScreenPos + axis * gp)) * aspectVec;
+            vec2 pB = (vUv - (uLightScreenPos + axis * (gp * 0.975))) * aspectVec;
+
+            float gR, gG, gB;
+            if (i == 1 || i == 3) {
+              float hR = sdHex(pR, gs);
+              float hG = sdHex(pG, gs);
+              float hB = sdHex(pB, gs);
+              gR = smoothstep(0.012, -0.008, hR) * (0.45 + 0.55 * smoothstep(-gs * 0.7, 0.0, hR));
+              gG = smoothstep(0.012, -0.008, hG) * (0.45 + 0.55 * smoothstep(-gs * 0.7, 0.0, hG));
+              gB = smoothstep(0.012, -0.008, hB) * (0.45 + 0.55 * smoothstep(-gs * 0.7, 0.0, hB));
+            } else {
+              gR = smoothstep(gs, gs * 0.15, length(pR));
+              gG = smoothstep(gs, gs * 0.15, length(pG));
+              gB = smoothstep(gs, gs * 0.15, length(pB));
+            }
+
+            vec3 tint = i == 2 ? vec3(0.55, 0.92, 0.78) : (i == 4 ? vec3(0.58, 0.74, 1.0) : uLightColor);
+            accum += vec3(gR, gG, gB) * tint * gw * flareGain;
+          }
+
+          // 3. Procedural Lens Dirt / Dust
+          if (uLensDirt > 0.01) {
+            float dirtMask = sampleLensDirt(vUv);
+            float dirtIllum = exp(-dLight * 2.2) * 0.65 + smoothstep(0.3, 1.0, length(accum)) * 0.6;
+            accum += uLightColor * dirtMask * dirtIllum * uLensDirt * flareGain * 0.55;
+          }
+        }
+
+        gl_FragColor = vec4(accum, 1.0);
+      }
+    `;
+
+    // Pass 4: Final Composite (Barrel Distortion, CA, DoF, SSAO, Half-Res FX, Bloom, ACES, Grain, Vignette)
+    const COMPOSITE_FRAG = /* glsl */ `
+      precision highp float;
+      varying vec2 vUv;
+
+      uniform sampler2D tDiffuse;
+      uniform sampler2D tDepth;
+      uniform sampler2D tBloom;
+      uniform sampler2D tFx;
+      uniform vec2 uResolution;
+      uniform float uTime;
+      uniform float uNear;
+      uniform float uFar;
+      uniform float uExposure;
+      uniform float uBloomStrength;
+      uniform float uDofStrength;
+      uniform float uChromaticAberration;
+      uniform float uHeatHaze;
+      uniform float uNightShift;
+
+      float linearizeDepth(float d) {
+        float z = d * 2.0 - 1.0;
+        return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+      }
+
+      // Calibrated ACES Filmic Tone Mapping
+      vec3 acesFilm(vec3 x) {
+        const float a = 2.51;
+        const float b = 0.03;
+        const float c = 2.43;
+        const float d = 0.59;
+        const float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      float hashGrain(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      void main() {
+        vec2 texel = 1.0 / uResolution;
+
+        // Subtle optical barrel distortion at screen edges
+        vec2 centered = vUv - 0.5;
+        float r2 = dot(centered, centered);
+        vec2 uv = vUv + centered * (r2 * 0.028 * clamp(uChromaticAberration, 0.25, 1.5));
+        uv = clamp(uv, vec2(0.001), vec2(0.999));
+
+        // 1. Gentle Noon Heat Haze shimmer near horizon
+        float rawDepth = texture2D(tDepth, uv).r;
+        float linDepth = linearizeDepth(rawDepth);
+        if (uHeatHaze > 0.01) {
+          float hazeMask = smoothstep(26.0, 125.0, linDepth) * smoothstep(0.65, 0.35, uv.y);
+          float shimmer = sin(uv.y * 140.0 - uTime * 9.5 + uv.x * 35.0) * 0.00085 * uHeatHaze * hazeMask;
+          uv.x = clamp(uv.x + shimmer, 0.001, 0.999);
+        }
+
+        // 2. Adjustable Chromatic Aberration at edges
+        vec2 fromCenter = uv - 0.5;
+        float caAmt = dot(fromCenter, fromCenter) * 0.0042 * uChromaticAberration;
+        vec3 col;
+        col.r = texture2D(tDiffuse, clamp(uv + fromCenter * caAmt, 0.001, 0.999)).r;
+        col.g = texture2D(tDiffuse, uv).g;
+        col.b = texture2D(tDiffuse, clamp(uv - fromCenter * caAmt, 0.001, 0.999)).b;
+
+        // 3. Soft Bokeh Depth of Field (LOD-FIX: linear-depth sky check)
+        if (uDofStrength > 0.01) {
+          float focusDist = 9.5;
+          float coc = clamp(abs(linDepth - focusDist) / 26.0, 0.0, 1.0);
+          coc *= step(linDepth, uFar * 0.97);
+          float blurRad = coc * uDofStrength * 2.5;
+          if (blurRad > 0.25) {
+            vec3 bokeh = col;
+            vec2 off1 = vec2(blurRad, blurRad * 0.45) * texel;
+            vec2 off2 = vec2(-blurRad * 0.45, blurRad) * texel;
+            bokeh += texture2D(tDiffuse, uv + off1).rgb;
+            bokeh += texture2D(tDiffuse, uv - off1).rgb;
+            bokeh += texture2D(tDiffuse, uv + off2).rgb;
+            bokeh += texture2D(tDiffuse, uv - off2).rgb;
+            col = mix(col, bokeh * 0.2, smoothstep(0.25, 1.2, blurRad) * 0.70);
+          }
+        }
+
+        // 4. Lightweight Depth-based SSAO (LOD-FIX: linear-depth sky check)
+        if (linDepth < uFar * 0.97 && linDepth < 35.0) {
+          float occ = 0.0;
+          float r = 2.5;
+          float d1 = linearizeDepth(texture2D(tDepth, uv + vec2(r, 0.0) * texel).r);
+          float d2 = linearizeDepth(texture2D(tDepth, uv - vec2(r, 0.0) * texel).r);
+          float d3 = linearizeDepth(texture2D(tDepth, uv + vec2(0.0, r) * texel).r);
+          float d4 = linearizeDepth(texture2D(tDepth, uv - vec2(0.0, r) * texel).r);
+          occ += smoothstep(0.05, 0.65, linDepth - d1) * step(linDepth - d1, 1.8);
+          occ += smoothstep(0.05, 0.65, linDepth - d2) * step(linDepth - d2, 1.8);
+          occ += smoothstep(0.05, 0.65, linDepth - d3) * step(linDepth - d3, 1.8);
+          occ += smoothstep(0.05, 0.65, linDepth - d4) * step(linDepth - d4, 1.8);
+          float aoFactor = 1.0 - (occ * 0.055) * (1.0 - smoothstep(14.0, 35.0, linDepth));
+          col *= aoFactor;
+        }
+
+        // 5. Add Half-Res God Rays + Physically-Inspired Lens Flare + Lens Dirt
+        col += texture2D(tFx, uv).rgb;
+
+        // 6. Add Calibrated Bloom
+        vec3 bloom = texture2D(tBloom, uv).rgb;
+        col += bloom * uBloomStrength;
+
+        // 7. Exposure + ACES Filmic Tone Mapping
+        col *= uExposure;
+        col = acesFilm(col);
+
+        // 8. Per-Time-of-Day Color Grading & Night-Vision Shift
+        if (uNightShift > 0.01) {
+          vec3 nightTint = vec3(0.86, 0.96, 1.12);
+          col = mix(col, col * nightTint, uNightShift * 0.55);
+          col += vec3(0.006, 0.012, 0.022) * uNightShift;
+        }
+
+        // Gentle S-curve polish
+        col = mix(col, col * col * (3.0 - 2.0 * col), 0.12);
+
+        // 9. Vignette & Film Grain
+        float vig = 1.0 - dot(fromCenter * 1.14, fromCenter * 1.14) * 0.40;
+        col *= clamp(vig, 0.56, 1.0);
+
+        float grain = (hashGrain(uv * uResolution + fract(uTime * 17.3)) - 0.5) * 0.022;
+        col += grain;
+
+        // Gamma encode to sRGB
+        col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    /* =========================================================================
+       11. PROCEDURAL 3D BLADE, TUFT & RADIAL GROUND GEOMETRY BUILDERS
+       ========================================================================= */
+    // LOD-FIX: Geometrically spaced radial disc ground reaching 1500m (~1.5m near camera, WebGL1-safe 16-bit indices)
+    function createRadialGroundGeometry(maxRadius, numRings, numSectors) {
+      const positions = [];
+      const indices = [];
+
+      // Center vertex (index 0)
+      positions.push(0, 0, 0);
+
+      // First ring starts at 1.5m, grows geometrically to maxRadius
+      const r0 = 1.5;
+      const ratio = Math.pow(maxRadius / r0, 1.0 / (numRings - 1));
+
+      for (let r = 0; r < numRings; r++) {
+        const radius = r0 * Math.pow(ratio, r);
+        for (let s = 0; s < numSectors; s++) {
+          const theta = (s / numSectors) * Math.PI * 2.0;
+          positions.push(Math.cos(theta) * radius, 0, Math.sin(theta) * radius);
+        }
+      }
+
+      // Inner fan connecting center vertex (0) to ring 0
+      for (let s = 0; s < numSectors; s++) {
+        const next = (s + 1) % numSectors;
+        indices.push(0, 1 + next, 1 + s);
+      }
+
+      // Quad strips between consecutive rings
+      for (let r = 0; r < numRings - 1; r++) {
+        const ringA = 1 + r * numSectors;
+        const ringB = 1 + (r + 1) * numSectors;
+        for (let s = 0; s < numSectors; s++) {
+          const next = (s + 1) % numSectors;
+          const a0 = ringA + s;
+          const a1 = ringA + next;
+          const b0 = ringB + s;
+          const b1 = ringB + next;
+          indices.push(a0, a1, b0);
+          indices.push(a1, b1, b0);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      return geo;
+    }
+
+    function createBladeGeometry(segments, isHighDetail) {
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const indices = [];
+
+      if (isHighDetail) {
+        const cols = 3;
+        const baseWidth = 0.056;
+        const vFoldDepth = 0.018;
+
+        for (let s = 0; s <= segments; s++) {
+          const t = s / segments;
+          const sheath = t < 0.15 ? 1.0 + (0.15 - t) * 1.2 : 1.0;
+          const taper = Math.pow(1.0 - t, 0.72) * sheath;
+          const halfW = baseWidth * 0.5 * taper;
+          const y = t;
+
+          if (s === segments) {
+            positions.push(0, y, 0);
+            normals.push(0, 0.25, 0.96);
+            uvs.push(0.5, 1.0);
+          } else {
+            positions.push(-halfW, y, vFoldDepth * taper * 0.45);
+            normals.push(-0.48, 0.08, 0.87);
+            uvs.push(0.0, t);
+
+            positions.push(0.0, y, -vFoldDepth * taper * 0.55);
+            normals.push(0.0, 0.08, 0.99);
+            uvs.push(0.5, t);
+
+            positions.push(halfW, y, vFoldDepth * taper * 0.45);
+            normals.push(0.48, 0.08, 0.87);
+            uvs.push(1.0, t);
+          }
+        }
+
+        for (let s = 0; s < segments; s++) {
+          const row = s * cols;
+          if (s < segments - 1) {
+            const next = (s + 1) * cols;
+            indices.push(row, row + 1, next);
+            indices.push(row + 1, next + 1, next);
+            indices.push(row + 1, row + 2, next + 1);
+            indices.push(row + 2, next + 2, next + 1);
+          } else {
+            const tipIdx = segments * cols;
+            indices.push(row, row + 1, tipIdx);
+            indices.push(row + 1, row + 2, tipIdx);
+          }
+        }
+      } else {
+        const cols = 2;
+        const baseWidth = 0.082;
+        for (let s = 0; s <= segments; s++) {
+          const t = s / segments;
+          const halfW = baseWidth * 0.5 * Math.pow(1.0 - t, 0.65);
+          if (s === segments) {
+            positions.push(0, t, 0);
+            normals.push(0, 0.2, 0.98);
+            uvs.push(0.5, 1.0);
+          } else {
+            positions.push(-halfW, t, 0);
+            normals.push(-0.22, 0.1, 0.97);
+            uvs.push(0.0, t);
+
+            positions.push(halfW, t, 0);
+            normals.push(0.22, 0.1, 0.97);
+            uvs.push(1.0, t);
+          }
+        }
+        for (let s = 0; s < segments; s++) {
+          const row = s * cols;
+          if (s < segments - 1) {
+            const next = (s + 1) * cols;
+            indices.push(row, row + 1, next);
+            indices.push(row + 1, next + 1, next);
+          } else {
+            const tipIdx = segments * cols;
+            indices.push(row, row + 1, tipIdx);
+          }
+        }
+      }
+
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      return geo;
+    }
+
+    // LOD-FIX: Procedural 7-blade fanned tuft mesh (segments = 2 -> 21 tris, segments = 1 -> 7 tris) for R2
+    function createTuftGeometry(segments = 2) {
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const indices = [];
+
+      const bladeCount = 7;
+      let seed = 424242;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      for (let b = 0; b < bladeCount; b++) {
+        const ang = (b / bladeCount) * Math.PI * 2.0 + (rand() - 0.5) * 0.35;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+        const tanX = -sinA;
+        const tanZ = cosA;
+
+        // Crown radius ~0.5m so full tuft diameter is ~1.0m at wScale = 1.0
+        const baseR = 0.05 + rand() * 0.07;
+        const midR = baseR + 0.18 + rand() * 0.08;
+        const tipR = midR + 0.22 + rand() * 0.08;
+        const hMul = 0.84 + rand() * 0.28;
+        const halfW0 = 0.095 + rand() * 0.025;
+        const halfW1 = halfW0 * 0.56;
+
+        const vBase = positions.length / 3;
+
+        // Bottom row (t = 0.0)
+        positions.push(
+          cosA * baseR - tanX * halfW0, 0.0, sinA * baseR - tanZ * halfW0,
+          cosA * baseR + tanX * halfW0, 0.0, sinA * baseR + tanZ * halfW0
+        );
+        normals.push(
+          cosA * 0.45, 0.89, sinA * 0.45,
+          cosA * 0.45, 0.89, sinA * 0.45
+        );
+        uvs.push(0.0, 0.0, 1.0, 0.0);
+
+        if (segments >= 2) {
+          // Mid row (t = 0.5)
+          positions.push(
+            cosA * midR - tanX * halfW1, 0.56 * hMul, sinA * midR - tanZ * halfW1,
+            cosA * midR + tanX * halfW1, 0.56 * hMul, sinA * midR + tanZ * halfW1
+          );
+          normals.push(
+            cosA * 0.62, 0.78, sinA * 0.62,
+            cosA * 0.62, 0.78, sinA * 0.62
+          );
+          uvs.push(0.0, 0.5, 1.0, 0.5);
+
+          // Tip vertex (t = 1.0)
+          positions.push(cosA * tipR, 1.0 * hMul, sinA * tipR);
+          normals.push(cosA * 0.75, 0.66, sinA * 0.75);
+          uvs.push(0.5, 1.0);
+
+          // 2 segments = 3 triangles per blade (21 triangles total)
+          indices.push(vBase, vBase + 1, vBase + 2);
+          indices.push(vBase + 1, vBase + 3, vBase + 2);
+          indices.push(vBase + 2, vBase + 3, vBase + 4);
+        } else {
+          // 1 segment = 1 triangle per blade (7 triangles total)
+          positions.push(cosA * tipR, 1.0 * hMul, sinA * tipR);
+          normals.push(cosA * 0.70, 0.71, sinA * 0.70);
+          uvs.push(0.5, 1.0);
+
+          indices.push(vBase, vBase + 1, vBase + 2);
+        }
+      }
+
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      return geo;
+    }
+
+    function populateGrassInstances(instGeo, maxInstances, chunkSize) {
+      const offsets = new Float32Array(maxInstances * 2);
+      const params = new Float32Array(maxInstances * 4);
+      const details = new Float32Array(maxInstances * 4);
+
+      let seed = 133742;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      let i = 0;
+      while (i < maxInstances) {
+        if (rand() < 0.72 && i + 10 < maxInstances) {
+          const cx = (rand() - 0.5) * chunkSize;
+          const cz = (rand() - 0.5) * chunkSize;
+          const clumpRadius = 0.14 + rand() * 0.28;
+          const tillers = 5 + Math.floor(rand() * 7);
+          const clumpHeightBias = 0.78 + rand() * 0.42;
+
+          for (let t = 0; t < tillers && i < maxInstances; t++, i++) {
+            const ang = (t / tillers) * Math.PI * 2.0 + (rand() - 0.5) * 0.7;
+            const rad = Math.sqrt(rand()) * clumpRadius;
+            offsets[i * 2] = cx + Math.cos(ang) * rad;
+            offsets[i * 2 + 1] = cz + Math.sin(ang) * rad;
+
+            const yaw = ang + (rand() - 0.5) * 0.9;
+            const hScale = clamp((0.42 + rand() * 0.65) * clumpHeightBias, 0.30, 1.35);
+            const wScale = 0.75 + rand() * 0.65;
+            const bend = 0.16 + rand() * 0.42;
+
+            params[i * 4] = yaw;
+            params[i * 4 + 1] = hScale;
+            params[i * 4 + 2] = wScale;
+            params[i * 4 + 3] = bend;
+
+            const twist = (rand() - 0.5) * 1.1;
+            const phase = rand();
+            const clumpAO = clamp(rad / clumpRadius, 0.0, 1.0);
+            const bladeType = rand();
+
+            details[i * 4] = twist;
+            details[i * 4 + 1] = phase;
+            details[i * 4 + 2] = clumpAO;
+            details[i * 4 + 3] = bladeType;
+          }
+        } else {
+          offsets[i * 2] = (rand() - 0.5) * chunkSize;
+          offsets[i * 2 + 1] = (rand() - 0.5) * chunkSize;
+
+          params[i * 4] = rand() * Math.PI * 2.0;
+          params[i * 4 + 1] = 0.36 + rand() * 0.78;
+          params[i * 4 + 2] = 0.72 + rand() * 0.68;
+          params[i * 4 + 3] = 0.12 + rand() * 0.38;
+
+          details[i * 4] = (rand() - 0.5) * 1.2;
+          details[i * 4 + 1] = rand();
+          details[i * 4 + 2] = 0.75 + rand() * 0.25;
+          details[i * 4 + 3] = rand();
+          i++;
+        }
+      }
+
+      instGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 2));
+      instGeo.setAttribute('aParams', new THREE.InstancedBufferAttribute(params, 4));
+      instGeo.setAttribute('aDetails', new THREE.InstancedBufferAttribute(details, 4));
+      instGeo.instanceCount = maxInstances;
+    }
+
+    // LOD-FIX: Stratified (jittered-grid) clump-free placement for LOD1 & LOD2, shuffled so slicing instanceCount thins evenly
+    function populateGrassInstancesStratified(
+      instGeo,
+      maxInstances,
+      chunkSize,
+      minH = 0.38,
+      maxH = 1.14,
+      minW = 0.74,
+      maxW = 1.38
+    ) {
+      const gridDim = Math.ceil(Math.sqrt(maxInstances));
+      const totalCells = gridDim * gridDim;
+      const cellSize = chunkSize / gridDim;
+      const halfChunk = chunkSize * 0.5;
+
+      const offsets = new Float32Array(maxInstances * 2);
+      const params = new Float32Array(maxInstances * 4);
+      const details = new Float32Array(maxInstances * 4);
+
+      let seed = 918273;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      // Build and Fisher-Yates shuffle cell indices so reducing instanceCount thins uniformly across the whole chunk
+      const cellIndices = new Uint32Array(totalCells);
+      for (let c = 0; c < totalCells; c++) cellIndices[c] = c;
+      for (let c = totalCells - 1; c > 0; c--) {
+        const j = Math.floor(rand() * (c + 1));
+        const tmp = cellIndices[c];
+        cellIndices[c] = cellIndices[j];
+        cellIndices[j] = tmp;
+      }
+
+      for (let i = 0; i < maxInstances; i++) {
+        const cell = cellIndices[i];
+        const gx = cell % gridDim;
+        const gz = Math.floor(cell / gridDim);
+
+        offsets[i * 2] = -halfChunk + (gx + rand()) * cellSize;
+        offsets[i * 2 + 1] = -halfChunk + (gz + rand()) * cellSize;
+
+        params[i * 4] = rand() * Math.PI * 2.0;
+        params[i * 4 + 1] = minH + rand() * (maxH - minH);
+        params[i * 4 + 2] = minW + rand() * (maxW - minW);
+        params[i * 4 + 3] = 0.14 + rand() * 0.36;
+
+        details[i * 4] = (rand() - 0.5) * 1.1;
+        details[i * 4 + 1] = rand();
+        details[i * 4 + 2] = 0.72 + rand() * 0.28;
+        details[i * 4 + 3] = rand();
+      }
+
+      instGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 2));
+      instGeo.setAttribute('aParams', new THREE.InstancedBufferAttribute(params, 4));
+      instGeo.setAttribute('aDetails', new THREE.InstancedBufferAttribute(details, 4));
+      instGeo.instanceCount = maxInstances;
+    }
+
+    // Lightweight JS cloud occlusion estimator for lens flare & auto-exposure
+    function estimateCloudOcclusionJS(dir, time, cloudCover) {
+      if (dir.y <= 0.01) return 1.0;
+      const alt = 1.0 / (dir.y + 0.14);
+      const ux = dir.x * alt * 0.42 + time * 0.0085;
+      const uz = dir.z * alt * 0.42 + time * 0.0042;
+      const n = 0.5 + 0.28 * Math.sin(ux * 1.7 + uz * 1.1) * Math.cos(ux * 0.9 - uz * 1.5);
+      return smoothstep(0.58 - cloudCover * 0.24, 0.86 - cloudCover * 0.12, n) * 0.72;
+    }
+
+    /* =========================================================================
+       12. MAIN APPLICATION INITIALIZATION
+       ========================================================================= */
+    window.onload = function initApp() {
+      try {
+        if (typeof THREE === 'undefined') {
+          showMessage('Library Load Error', 'Three.js failed to load from CDN. Please check your internet connection and reload.');
+          return;
+        }
+
+        const container = document.getElementById('canvas-container');
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        const renderer = new THREE.WebGLRenderer({
+          antialias: false,
+          powerPreference: 'high-performance',
+          stencil: false
+        });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
+        renderer.autoClear = false;
+        container.appendChild(renderer.domElement);
+
+        const isWebGL2 = renderer.capabilities.isWebGL2;
+
+        const scene = new THREE.Scene();
+        // LOD-FIX: Extend camera far plane to 1800m for the 1500m radial ground & 1700m sky
+        const camera = new THREE.PerspectiveCamera(56, width / height, 0.12, 1800);
+
+        // =====================================================================
+        // APP STATE & EXPANDED GUI PARAMETERS
+        // =====================================================================
+        const params = {
+          timeOfDay: PRESET_HOURS.DAWN,
+          targetTime: PRESET_HOURS.DAWN,
+          isTransitioning: false,
+          autoCycle: false,
+          cycleSpeed: 0.45,
+          // Environment
+          windStrength: 1.0,
+          grassDensity: 1.0,
+          bladeLength: 1.0,
+          mistMultiplier: 1.0,
+          dewMultiplier: 1.0,
+          // LOD-FIX
+          dirtVisibility: 0.0,
+          farGrassDetail: 1.0,
+          r0ToR1Dist: 26.0,
+          r1OuterDist: 110.0,
+          r2TuftDensity: 1.0,
+          showLodRings: false,
+          // Sun & Moon
+          sunIntensityMult: 1.0,
+          sunDiskSize: 1.0,
+          sunGlow: 0.90,
+          moonIntensityMult: 1.0,
+          // Post-Processing & Lens
+          exposureOffset: 1.0,
+          autoExposure: true,
+          bloomStrength: 0.26,
+          lensFlare: true,
+          flareIntensity: 0.72,
+          godRayStrength: 0.80,
+          lensDirt: 0.45,
+          chromaticAberration: 0.65,
+          dofStrength: 0.32,
+          // Performance & Camera
+          quality: 'High',
+          adaptiveQuality: true,
+          cameraMode: 'Orbit',
+          cameraSway: true
+        };
+
+        // LOD-FIX: Quality presets mapped to staged degradation budget
+        const QUALITY_MAP = {
+          Low: 0.25,
+          Medium: 0.62,
+          High: 1.0,
+          Ultra: 1.0
+        };
+
+        let adaptiveScale = 1.0;
+        let adaptiveThrottleFx = false;
+        let adaptedExposure = 0.98;
+
+        // =====================================================================
+        // SHARED UNIFORMS (SINGLE UNIFORM-DRIVEN TIME-OF-DAY SYSTEM)
+        // =====================================================================
+        const sharedUniforms = {
+          uTime: { value: 0 },
+          uCamPos: { value: new THREE.Vector3() },
+          uSunDir: { value: new THREE.Vector3(0.99, 0.08, -0.04).normalize() },
+          uMoonDir: { value: new THREE.Vector3(-0.99, -0.08, 0.04).normalize() },
+          uZenithColor: { value: new THREE.Color() },
+          uHorizonColor: { value: new THREE.Color() },
+          uSunGlowColor: { value: new THREE.Color() },
+          uSunColor: { value: new THREE.Color() },
+          uSunIntensity: { value: 1.4 },
+          uSunDiskSize: { value: 1.0 },
+          uSunGlow: { value: 0.9 },
+          uMoonColor: { value: new THREE.Color() },
+          uMoonIntensity: { value: 0.0 },
+          uHemiSky: { value: new THREE.Color() },
+          uHemiGround: { value: new THREE.Color() },
+          uFogColor: { value: new THREE.Color() },
+          uMistColor: { value: new THREE.Color() },
+          uFogDensity: { value: 0.005 },
+          uMistDensity: { value: 0.8 },
+          uCloudCover: { value: 0.38 },
+          uCloudTint: { value: new THREE.Color() },
+          uCloudLit: { value: new THREE.Color() },
+          uWindStrength: { value: 0.6 },
+          uBladeLengthScale: { value: 1.0 },
+          uDewIntensity: { value: 0.8 },
+          // LOD-FIX
+          uDirtVisibility: { value: 0.0 },
+          uFarGrassDetail: { value: 1.0 },
+          uShowLodRings: { value: 0.0 },
+          uGrassSat: { value: 1.0 },
+          uNightFactor: { value: 0.0 },
+          uFireflyStrength: { value: 0.0 },
+          uPollenStrength: { value: 0.5 },
+          uInsectStrength: { value: 0.2 },
+          uPixelRatio: { value: renderer.getPixelRatio() }
+        };
+
+        // =====================================================================
+        // 1. PROCEDURAL SKY DOME
+        // =====================================================================
+        // LOD-FIX: Sky dome radius extended to 1700m
+        const skyGeo = new THREE.SphereGeometry(1700, 32, 20);
+        const skyMat = new THREE.ShaderMaterial({
+          vertexShader: SKY_VERT,
+          fragmentShader: SKY_FRAG,
+          uniforms: sharedUniforms,
+          side: THREE.BackSide,
+          depthWrite: false
+        });
+        const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+        skyMesh.frustumCulled = false;
+        scene.add(skyMesh);
+
+        // =====================================================================
+        // 2. INFINITE CAMERA-FOLLOWING RADIAL TERRAIN (1500m) + FAR GRASS CARPET
+        // =====================================================================
+        // LOD-FIX: Replace 560m PlaneGeometry with 1500m geometrically spaced radial disc
+        const GROUND_SNAP_STEP = 1.5;
+        const groundGeo = createRadialGroundGeometry(1500.0, 63, 128);
+        const groundUniforms = Object.assign({}, sharedUniforms, {
+          uCenterXZ: { value: new THREE.Vector2(0, 0) }
+        });
+        const groundMat = new THREE.ShaderMaterial({
+          vertexShader: GROUND_VERT,
+          fragmentShader: GROUND_FRAG,
+          uniforms: groundUniforms
+        });
+        const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        groundMesh.frustumCulled = false;
+        scene.add(groundMesh);
+
+        // =====================================================================
+        // 3. CHUNKED INFINITE INSTANCED GRASS (R0, R1, R2 RINGS)
+        // =====================================================================
+        // LOD-FIX: Expanded R0 grid to 9x9 so R0 covers up to 40m GUI slider without clipping
+        const LOD0_GRID = 9;
+        const LOD0_CHUNK_SIZE = 9.0;
+        const LOD0_MAX_BLADES = 13500;
+        const lod0Geo = createBladeGeometry(7, true);
+        populateGrassInstances(lod0Geo, LOD0_MAX_BLADES, LOD0_CHUNK_SIZE);
+
+        // LOD-FIX: 9x9 LOD1 grid, 24m chunks, ~21 blades/m² (12,100 stratified blades), 3-seg & pre-allocated 1-seg mesh
+        const LOD1_GRID = 9;
+        const LOD1_CHUNK_SIZE = 24.0;
+        const LOD1_MAX_BLADES = 12100;
+        const lod1Geo = createBladeGeometry(3, false);
+        populateGrassInstancesStratified(lod1Geo, LOD1_MAX_BLADES, LOD1_CHUNK_SIZE);
+        const lod1GeoLow = createBladeGeometry(1, false);
+        lod1GeoLow.setAttribute('aOffset', lod1Geo.getAttribute('aOffset'));
+        lod1GeoLow.setAttribute('aParams', lod1Geo.getAttribute('aParams'));
+        lod1GeoLow.setAttribute('aDetails', lod1Geo.getAttribute('aDetails'));
+        lod1GeoLow.instanceCount = LOD1_MAX_BLADES;
+
+        // LOD-FIX: Circular R2 tuft grid, 80m chunks, 8,000 tufts/chunk (100k total cap), 2-seg & pre-allocated 1-seg mesh
+        const LOD2_GRID = 9;
+        const LOD2_CHUNK_SIZE = 80.0;
+        const LOD2_MAX_TUFTS = 8000;
+        const LOD2_TOTAL_CAP = 100000;
+        const lod2Geo = createTuftGeometry(2);
+        populateGrassInstancesStratified(lod2Geo, LOD2_MAX_TUFTS, LOD2_CHUNK_SIZE, 0.35, 0.70, 0.85, 1.15);
+        const lod2GeoLow = createTuftGeometry(1);
+        lod2GeoLow.setAttribute('aOffset', lod2Geo.getAttribute('aOffset'));
+        lod2GeoLow.setAttribute('aParams', lod2Geo.getAttribute('aParams'));
+        lod2GeoLow.setAttribute('aDetails', lod2Geo.getAttribute('aDetails'));
+        lod2GeoLow.instanceCount = LOD2_MAX_TUFTS;
+
+        const lod0Chunks = [];
+        const lod1Chunks = [];
+        const lod2Chunks = [];
+
+        // LOD-FIX: Per-ring uniforms for width, tuft mode, dithered fade-in/out, complementary IGN & debug tint
+        function createGrassChunkMesh(geo, fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, widthMul, ditherComplement, lodTint, isTuft) {
+          const mat = new THREE.ShaderMaterial({
+            vertexShader: GRASS_VERT,
+            fragmentShader: GRASS_FRAG,
+            uniforms: Object.assign({}, sharedUniforms, {
+              uChunkOrigin: { value: new THREE.Vector2(0, 0) },
+              uFadeStart: { value: fadeOutStart },
+              uFadeEnd: { value: fadeOutEnd },
+              uWidthMul: { value: widthMul },
+              uIsTuft: { value: isTuft ? 1.0 : 0.0 },
+              uFadeInStart: { value: fadeInStart },
+              uFadeInEnd: { value: fadeInEnd },
+              uFadeOutStart: { value: fadeOutStart },
+              uFadeOutEnd: { value: fadeOutEnd },
+              uDitherComplement: { value: ditherComplement },
+              uLodTint: { value: new THREE.Color(lodTint[0], lodTint[1], lodTint[2]) }
+            }),
+            side: THREE.DoubleSide
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.frustumCulled = false;
+          scene.add(mesh);
+          return mesh;
+        }
+
+        for (let gx = 0; gx < LOD0_GRID; gx++) {
+          for (let gz = 0; gz < LOD0_GRID; gz++) {
+            lod0Chunks.push({
+              mesh: createGrassChunkMesh(lod0Geo, 0.0, 0.0, 22.0, 32.0, 1.0, 0.0, [1.0, 0.25, 0.22], false),
+              ix: gx - Math.floor(LOD0_GRID / 2),
+              iz: gz - Math.floor(LOD0_GRID / 2)
+            });
+          }
+        }
+
+        for (let gx = 0; gx < LOD1_GRID; gx++) {
+          for (let gz = 0; gz < LOD1_GRID; gz++) {
+            const ix = gx - Math.floor(LOD1_GRID / 2);
+            const iz = gz - Math.floor(LOD1_GRID / 2);
+            lod1Chunks.push({
+              mesh: createGrassChunkMesh(lod1Geo, 18.0, 30.0, 85.0, 110.0, 2.2, 1.0, [0.22, 1.0, 0.35], false),
+              ix,
+              iz
+            });
+          }
+        }
+
+        for (let gx = 0; gx < LOD2_GRID; gx++) {
+          for (let gz = 0; gz < LOD2_GRID; gz++) {
+            const ix = gx - Math.floor(LOD2_GRID / 2);
+            const iz = gz - Math.floor(LOD2_GRID / 2);
+            lod2Chunks.push({
+              mesh: createGrassChunkMesh(lod2Geo, 60.0, 85.0, 300.0, 340.0, 1.0, 0.0, [0.24, 0.52, 1.0], true),
+              ix,
+              iz
+            });
+          }
+        }
+
+        // =====================================================================
+        // 4. WILDFLOWERS, CLOVER, DANDELIONS & SEED HEADS LAYER
+        // =====================================================================
+        const FLORA_COUNT = 5200;
+        const FLORA_SPAN = 64.0;
+        const floraBaseGeo = new THREE.PlaneGeometry(1, 1, 1, 3);
+        floraBaseGeo.translate(0, 0.5, 0);
+        const floraGeo = new THREE.InstancedBufferGeometry();
+        floraGeo.index = floraBaseGeo.index;
+        floraGeo.attributes.position = floraBaseGeo.attributes.position;
+        floraGeo.attributes.uv = floraBaseGeo.attributes.uv;
+
+        const floraOffsets = new Float32Array(FLORA_COUNT * 2);
+        const floraAttrs = new Float32Array(FLORA_COUNT * 4);
+        for (let i = 0; i < FLORA_COUNT; i++) {
+          floraOffsets[i * 2] = (Math.random() - 0.5) * FLORA_SPAN;
+          floraOffsets[i * 2 + 1] = (Math.random() - 0.5) * FLORA_SPAN;
+          floraAttrs[i * 4] = Math.random() * Math.PI * 2.0;
+          floraAttrs[i * 4 + 1] = 0.42 + Math.random() * 0.55;
+          const r = Math.random();
+          const species = r < 0.22 ? 0 : r < 0.42 ? 1 : r < 0.56 ? 2 : r < 0.82 ? 3 : 4;
+          floraAttrs[i * 4 + 2] = species;
+          floraAttrs[i * 4 + 3] = Math.random();
+        }
+        floraGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(floraOffsets, 2));
+        floraGeo.setAttribute('aFlora', new THREE.InstancedBufferAttribute(floraAttrs, 4));
+        floraGeo.instanceCount = FLORA_COUNT;
+
+        const floraUniforms = Object.assign({}, sharedUniforms, {
+          uCenterSnap: { value: new THREE.Vector2(0, 0) }
+        });
+        const floraMat = new THREE.ShaderMaterial({
+          vertexShader: FLORA_VERT,
+          fragmentShader: FLORA_FRAG,
+          uniforms: floraUniforms,
+          side: THREE.DoubleSide
+        });
+        const floraMesh = new THREE.Mesh(floraGeo, floraMat);
+        floraMesh.frustumCulled = false;
+        scene.add(floraMesh);
+
+        // =====================================================================
+        // 5. ATMOSPHERIC PARTICLES (FIREFLIES, POLLEN & DAYTIME INSECTS)
+        // =====================================================================
+        const PARTICLE_COUNT = 420;
+        const pGeo = new THREE.BufferGeometry();
+        const pPos = new Float32Array(PARTICLE_COUNT * 3);
+        const pSeeds = new Float32Array(PARTICLE_COUNT * 3);
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          pPos[i * 3] = (Math.random() - 0.5) * 42.0;
+          pPos[i * 3 + 1] = 0;
+          pPos[i * 3 + 2] = (Math.random() - 0.5) * 42.0;
+          pSeeds[i * 3] = Math.random();
+          pSeeds[i * 3 + 1] = Math.random();
+          pSeeds[i * 3 + 2] = 0.65 + Math.random() * 0.85;
+        }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        pGeo.setAttribute('aSeed', new THREE.BufferAttribute(pSeeds, 3));
+        const pMat = new THREE.ShaderMaterial({
+          vertexShader: PARTICLE_VERT,
+          fragmentShader: PARTICLE_FRAG,
+          uniforms: sharedUniforms,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const particleSystem = new THREE.Points(pGeo, pMat);
+        particleSystem.frustumCulled = false;
+        scene.add(particleSystem);
+
+        // Daytime Butterflies & Bees
+        const INSECT_COUNT = 64;
+        const iGeo = new THREE.BufferGeometry();
+        const iPos = new Float32Array(INSECT_COUNT * 3);
+        const iSeeds = new Float32Array(INSECT_COUNT * 3);
+        for (let i = 0; i < INSECT_COUNT; i++) {
+          iPos[i * 3] = (Math.random() - 0.5) * 30.0;
+          iPos[i * 3 + 1] = 0;
+          iPos[i * 3 + 2] = (Math.random() - 0.5) * 30.0;
+          iSeeds[i * 3] = Math.random();
+          iSeeds[i * 3 + 1] = Math.random();
+          iSeeds[i * 3 + 2] = Math.random();
+        }
+        iGeo.setAttribute('position', new THREE.BufferAttribute(iPos, 3));
+        iGeo.setAttribute('aSeed', new THREE.BufferAttribute(iSeeds, 3));
+        const iMat = new THREE.ShaderMaterial({
+          vertexShader: INSECT_VERT,
+          fragmentShader: INSECT_FRAG,
+          uniforms: sharedUniforms,
+          transparent: true,
+          depthWrite: false
+        });
+        const insectSystem = new THREE.Points(iGeo, iMat);
+        insectSystem.frustumCulled = false;
+        scene.add(insectSystem);
+
+        // =====================================================================
+        // 6. MULTI-PASS POST-PROCESSING (HDR SCENE + BLOOM + HALF-RES FX)
+        // =====================================================================
+        const rtType = isWebGL2 && renderer.extensions.get('EXT_color_buffer_float')
+          ? THREE.HalfFloatType
+          : THREE.UnsignedByteType;
+
+        const dpr = renderer.getPixelRatio();
+        const rtW = Math.floor(width * dpr);
+        const rtH = Math.floor(height * dpr);
+
+        const sceneRT = new THREE.WebGLRenderTarget(rtW, rtH, {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat,
+          type: rtType,
+          depthBuffer: true,
+          stencilBuffer: false
+        });
+        sceneRT.depthTexture = new THREE.DepthTexture(rtW, rtH);
+        sceneRT.depthTexture.type = isWebGL2 ? THREE.UnsignedIntType : THREE.UnsignedShortType;
+
+        const halfW = Math.max(2, Math.floor(rtW * 0.5));
+        const halfH = Math.max(2, Math.floor(rtH * 0.5));
+        const bloomRT1 = new THREE.WebGLRenderTarget(halfW, halfH, {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat,
+          type: rtType
+        });
+        const bloomRT2 = bloomRT1.clone();
+        const fxRT = bloomRT1.clone();
+
+        const fsScene = new THREE.Scene();
+        const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        const fsGeo = new THREE.PlaneGeometry(2, 2);
+
+        const bloomExtractMat = new THREE.ShaderMaterial({
+          vertexShader: FULLSCREEN_VERT,
+          fragmentShader: BLOOM_EXTRACT_FRAG,
+          uniforms: {
+            tDiffuse: { value: sceneRT.texture },
+            uThreshold: { value: 0.68 }
+          },
+          depthTest: false,
+          depthWrite: false
+        });
+
+        const blurMat = new THREE.ShaderMaterial({
+          vertexShader: FULLSCREEN_VERT,
+          fragmentShader: BLUR_FRAG,
+          uniforms: {
+            tDiffuse: { value: null },
+            uDir: { value: new THREE.Vector2(1 / halfW, 0) }
+          },
+          depthTest: false,
+          depthWrite: false
+        });
+
+        // Half-Resolution Lens Flare & Volumetric God Rays Pass
+        const fxHalfMat = new THREE.ShaderMaterial({
+          vertexShader: FULLSCREEN_VERT,
+          fragmentShader: FX_HALF_FRAG,
+          uniforms: {
+            tDepth: { value: sceneRT.depthTexture },
+            tBloom: { value: bloomRT1.texture },
+            uResolution: { value: new THREE.Vector2(halfW, halfH) },
+            uTime: { value: 0 },
+            // LOD-FIX
+            uNear: { value: camera.near },
+            uFar: { value: camera.far },
+            uLightScreenPos: { value: new THREE.Vector2(0.5, 0.5) },
+            uLightVisibility: { value: 0.0 },
+            uLightColor: { value: new THREE.Color(1, 0.7, 0.4) },
+            uIsMoon: { value: 0.0 },
+            uGodRayStrength: { value: params.godRayStrength },
+            uFlareEnabled: { value: 1.0 },
+            uFlareIntensity: { value: params.flareIntensity },
+            uLensDirt: { value: params.lensDirt }
+          },
+          depthTest: false,
+          depthWrite: false
+        });
+
+        const compositeMat = new THREE.ShaderMaterial({
+          vertexShader: FULLSCREEN_VERT,
+          fragmentShader: COMPOSITE_FRAG,
+          uniforms: {
+            tDiffuse: { value: sceneRT.texture },
+            tDepth: { value: sceneRT.depthTexture },
+            tBloom: { value: bloomRT1.texture },
+            tFx: { value: fxRT.texture },
+            uResolution: { value: new THREE.Vector2(rtW, rtH) },
+            uTime: { value: 0 },
+            // LOD-FIX: Updated automatically to match camera.near (0.12) & camera.far (1800)
+            uNear: { value: camera.near },
+            uFar: { value: camera.far },
+            uExposure: { value: 0.96 },
+            uBloomStrength: { value: params.bloomStrength },
+            uDofStrength: { value: params.dofStrength },
+            uChromaticAberration: { value: params.chromaticAberration },
+            uHeatHaze: { value: 0.0 },
+            uNightShift: { value: 0.0 }
+          },
+          depthTest: false,
+          depthWrite: false
+        });
+
+        const fsQuad = new THREE.Mesh(fsGeo, compositeMat);
+        fsScene.add(fsQuad);
+
+        // =====================================================================
+        // 7. CAMERA CONTROLLER (ORBIT + FREE-WALK + TOUCH + HANDHELD SWAY)
+        // =====================================================================
+        const camState = {
+          pos: new THREE.Vector3(0, getTerrainHeightJS(0, 0) + 1.15, 0),
+          yaw: -1.12,
+          pitch: -0.03,
+          orbitDist: 4.5,
+          altitude: 0.0,
+          velY: 0.0,
+          vel: new THREE.Vector3(),
+          isDragging: false,
+          lastX: 0,
+          lastY: 0,
+          pinchDist: 0,
+          keys: {}
+        };
+
+        const domEl = renderer.domElement;
+
+        domEl.addEventListener('pointerdown', (e) => {
+          camState.isDragging = true;
+          camState.lastX = e.clientX;
+          camState.lastY = e.clientY;
+          domEl.setPointerCapture(e.pointerId);
+        });
+
+        domEl.addEventListener('pointermove', (e) => {
+          if (!camState.isDragging) return;
+          const dx = e.clientX - camState.lastX;
+          const dy = e.clientY - camState.lastY;
+          camState.lastX = e.clientX;
+          camState.lastY = e.clientY;
+
+          const sens = 0.0042;
+          // Dragging right (dx > 0) turns view right; dragging up (dy < 0) pitches view up
+          camState.yaw -= dx * sens;
+          camState.pitch = clamp(camState.pitch - dy * sens, -1.25, 1.25);
+        });
+
+        domEl.addEventListener('pointerup', (e) => {
+          camState.isDragging = false;
+          try { domEl.releasePointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        domEl.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          if (params.cameraMode === 'Orbit') {
+            camState.orbitDist = clamp(camState.orbitDist + e.deltaY * 0.005, 1.4, 14.0);
+          } else {
+            const fwd = new THREE.Vector3(-Math.sin(camState.yaw), 0, -Math.cos(camState.yaw));
+            camState.pos.addScaledVector(fwd, -e.deltaY * 0.006);
+          }
+        }, { passive: false });
+
+        domEl.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            camState.pinchDist = Math.hypot(dx, dy);
+          }
+        }, { passive: true });
+
+        domEl.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const d = Math.hypot(dx, dy);
+            const delta = camState.pinchDist - d;
+            camState.pinchDist = d;
+            camState.orbitDist = clamp(camState.orbitDist + delta * 0.02, 1.4, 14.0);
+          }
+        }, { passive: true });
+
+        window.addEventListener('keydown', (e) => {
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+          if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+            e.preventDefault();
+          }
+          camState.keys[e.code] = true;
+        });
+        window.addEventListener('keyup', (e) => { camState.keys[e.code] = false; });
+        window.addEventListener('blur', () => { camState.keys = {}; });
+
+        function updateCamera(dt, elapsed) {
+          const moveSpeed = (camState.keys['ShiftLeft'] || camState.keys['ShiftRight']) ? 10.5 : 4.8;
+          const fwd = new THREE.Vector3(-Math.sin(camState.yaw), 0, -Math.cos(camState.yaw));
+          const right = new THREE.Vector3(Math.cos(camState.yaw), 0, -Math.sin(camState.yaw));
+
+          const input = new THREE.Vector3();
+          if (camState.keys['KeyW'] || camState.keys['ArrowUp']) input.add(fwd);
+          if (camState.keys['KeyS'] || camState.keys['ArrowDown']) input.sub(fwd);
+          if (camState.keys['KeyD'] || camState.keys['ArrowRight']) input.add(right);
+          if (camState.keys['KeyA'] || camState.keys['ArrowLeft']) input.sub(right);
+
+          if (input.lengthSq() > 0.001) {
+            input.normalize().multiplyScalar(moveSpeed);
+          }
+          camState.vel.lerp(input, clamp(dt * 8.0, 0, 1));
+          camState.pos.addScaledVector(camState.vel, dt);
+
+          // Vertical flight controls: Space lifts into the air, Control descends toward the ground
+          let vertInput = 0.0;
+          if (camState.keys['Space']) vertInput += 1.0;
+          if (camState.keys['ControlLeft'] || camState.keys['ControlRight']) vertInput -= 1.0;
+          const targetVelY = vertInput * moveSpeed;
+          camState.velY = lerp(camState.velY, targetVelY, clamp(dt * 8.0, 0, 1));
+          camState.altitude = clamp(camState.altitude + camState.velY * dt, 0.0, 120.0);
+
+          const swayYaw = params.cameraSway
+            ? Math.sin(elapsed * 0.21) * 0.042 + Math.sin(elapsed * 0.53) * 0.012
+            : 0.0;
+          const swayPitch = params.cameraSway
+            ? Math.sin(elapsed * 0.42 + 1.1) * 0.008
+            : 0.0;
+          const swayBob = params.cameraSway
+            ? Math.sin(elapsed * 0.85) * 0.035 + Math.cos(elapsed * 0.37) * 0.018
+            : 0.0;
+
+          const curYaw = camState.yaw + swayYaw;
+          const curPitch = camState.pitch + swayPitch;
+
+          if (params.cameraMode === 'Orbit') {
+            const targetGround = getTerrainHeightJS(camState.pos.x, camState.pos.z);
+            const targetY = targetGround + 0.95 + camState.altitude;
+
+            const camX = camState.pos.x + Math.sin(curYaw) * Math.cos(curPitch) * camState.orbitDist;
+            const camZ = camState.pos.z + Math.cos(curYaw) * Math.cos(curPitch) * camState.orbitDist;
+            const groundAtCam = getTerrainHeightJS(camX, camZ);
+            // Positive pitch looks upward (lowers camera / tilts look target up); negative pitch looks downward
+            const desiredY = targetY - Math.sin(curPitch) * camState.orbitDist + 0.55 + swayBob;
+            const camY = Math.max(desiredY, groundAtCam + 0.62);
+            const clampedDeltaY = camY - desiredY;
+
+            camera.position.set(camX, camY, camZ);
+            camera.lookAt(camState.pos.x, targetY + 0.35 + clampedDeltaY, camState.pos.z);
+          } else {
+            const groundH = getTerrainHeightJS(camState.pos.x, camState.pos.z);
+            camState.pos.y = lerp(camState.pos.y, groundH + 1.25 + camState.altitude + swayBob, clamp(dt * 10.0, 0, 1));
+            camera.position.copy(camState.pos);
+
+            const lookTarget = new THREE.Vector3(
+              camState.pos.x - Math.sin(curYaw) * Math.cos(curPitch),
+              camState.pos.y + Math.sin(curPitch),
+              camState.pos.z - Math.cos(curYaw) * Math.cos(curPitch)
+            );
+            camera.lookAt(lookTarget);
+          }
+        }
+
+        // =====================================================================
+        // 8. HUD & EXPANDED LIL-GUI SETUP
+        // =====================================================================
+        const timeSlider = document.getElementById('time-slider');
+        const timeDisplay = document.getElementById('time-display');
+        const presetBtns = document.querySelectorAll('.hud-btn[data-preset]');
+        const btnAutoCycle = document.getElementById('btn-autocycle');
+        const btnCamMode = document.getElementById('btn-cammode');
+        const fpsValEl = document.getElementById('fps-val');
+        // UI-RESTYLE: Removed fpsDotEl (replaced by color-coded FPS readout)
+        const bladesValEl = document.getElementById('blades-val');
+        const chunksValEl = document.getElementById('chunks-val');
+        const scaleValEl = document.getElementById('scale-val');
+        // LOD-FIX
+        const ringsValEl = document.getElementById('rings-val');
+        const sunElevEl = document.getElementById('sun-elev-val');
+        const moonElevEl = document.getElementById('moon-elev-val');
+        const hudTimeEl = document.getElementById('hud-time-val');
+
+        // UI-RESTYLE: Press 'H' to toggle all HUD elements with a 200ms fade
+        window.addEventListener('keydown', (e) => {
+          if (e.repeat) return;
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          if (e.code === 'KeyH') {
+            document.body.classList.toggle('hud-hidden');
+          }
+        });
+
+        function formatHour(h) {
+          const wrapped = ((h % 24) + 24) % 24;
+          const hrs = Math.floor(wrapped);
+          const mins = Math.floor((wrapped - hrs) * 60);
+          const ampm = hrs >= 12 ? 'PM' : 'AM';
+          const h12 = hrs % 12 === 0 ? 12 : hrs % 12;
+          return `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+        }
+
+        function formatHour24(h) {
+          const wrapped = ((h % 24) + 24) % 24;
+          const hrs = Math.floor(wrapped);
+          const mins = Math.floor((wrapped - hrs) * 60);
+          return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+        }
+
+        function setActivePresetButton(name) {
+          presetBtns.forEach((b) => {
+            b.classList.toggle('active', b.dataset.preset === name);
+          });
+        }
+
+        presetBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = btn.dataset.preset;
+            params.autoCycle = false;
+            btnAutoCycle.classList.remove('active');
+            params.targetTime = PRESET_HOURS[p];
+            params.isTransitioning = true;
+            setActivePresetButton(p);
+          });
+        });
+
+        timeSlider.addEventListener('input', (e) => {
+          params.isTransitioning = false;
+          params.timeOfDay = parseFloat(e.target.value);
+          setActivePresetButton(null);
+        });
+
+        btnAutoCycle.addEventListener('click', () => {
+          params.autoCycle = !params.autoCycle;
+          params.isTransitioning = false;
+          btnAutoCycle.classList.toggle('active', params.autoCycle);
+        });
+
+        btnCamMode.addEventListener('click', () => {
+          params.cameraMode = params.cameraMode === 'Orbit' ? 'Free' : 'Orbit';
+          btnCamMode.textContent = `Mode: ${params.cameraMode}`;
+        });
+
+        if (typeof lil !== 'undefined' && lil.GUI) {
+          const gui = new lil.GUI({ title: 'Meadow Controls', width: 262 });
+          gui.close();
+
+          const fCelestial = gui.addFolder('Sun, Moon & Lighting');
+          fCelestial.add(params, 'sunIntensityMult', 0.3, 1.8, 0.02).name('Sun Intensity');
+          fCelestial.add(params, 'sunDiskSize', 0.5, 2.0, 0.05).name('Sun Disk Size');
+          fCelestial.add(params, 'sunGlow', 0.0, 1.8, 0.05).name('Sun Glow');
+          fCelestial.add(params, 'moonIntensityMult', 0.2, 2.0, 0.02).name('Moon Intensity');
+          fCelestial.add(params, 'cycleSpeed', 0.1, 2.0, 0.05).name('Cycle Speed');
+          fCelestial.open();
+
+          const fLens = gui.addFolder('Lens & Post-Processing');
+          fLens.add(params, 'lensFlare').name('Lens Flare');
+          fLens.add(params, 'flareIntensity', 0.0, 1.8, 0.02).name('Flare Intensity');
+          fLens.add(params, 'godRayStrength', 0.0, 1.6, 0.05).name('God Rays');
+          fLens.add(params, 'lensDirt', 0.0, 1.2, 0.02).name('Lens Dirt');
+          fLens.add(params, 'chromaticAberration', 0.0, 1.8, 0.05).name('Chromatic Aberration');
+          fLens.add(params, 'bloomStrength', 0.0, 1.0, 0.02).name('Bloom Strength');
+          fLens.add(params, 'exposureOffset', 0.5, 1.6, 0.02).name('Exposure');
+          fLens.add(params, 'autoExposure').name('Auto Exposure');
+          fLens.add(params, 'dofStrength', 0.0, 1.2, 0.05).name('Depth of Field');
+
+          const fEnv = gui.addFolder('Grass & Atmosphere');
+          fEnv.add(params, 'windStrength', 0.0, 2.5, 0.05).name('Wind Strength');
+          fEnv.add(params, 'grassDensity', 0.25, 1.5, 0.05).name('Grass Density');
+          fEnv.add(params, 'bladeLength', 0.5, 1.8, 0.05).name('Blade Length');
+          fEnv.add(params, 'mistMultiplier', 0.0, 2.2, 0.05).name('Mist Intensity');
+          fEnv.add(params, 'dewMultiplier', 0.0, 2.0, 0.05).name('Dew Sparkle');
+          // LOD-FIX
+          fEnv.add(params, 'dirtVisibility', 0.0, 1.0, 0.01).name('Dirt Visibility');
+          fEnv.add(params, 'farGrassDetail', 0.0, 2.0, 0.05).name('Far Grass Detail');
+          fEnv.add(params, 'r0ToR1Dist', 16.0, 40.0, 0.5).name('R0 to R1 distance');
+          fEnv.add(params, 'r1OuterDist', 60.0, 150.0, 1.0).name('R1 outer distance');
+          fEnv.add(params, 'r2TuftDensity', 0.1, 1.5, 0.05).name('R2 Tuft Density');
+          fEnv.add(params, 'showLodRings').name('Show LOD Rings');
+
+          const fPerf = gui.addFolder('Performance & Camera');
+          fPerf.add(params, 'quality', ['Low', 'Medium', 'High', 'Ultra']).name('Quality');
+          fPerf.add(params, 'adaptiveQuality').name('Adaptive FPS');
+          fPerf.add(params, 'cameraSway').name('Camera Sway');
+        }
+
+        // =====================================================================
+        // 9. RESIZE HANDLING
+        // =====================================================================
+        function onResize() {
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          const newDpr = Math.min(window.devicePixelRatio || 1, 2.0);
+          renderer.setPixelRatio(newDpr);
+          renderer.setSize(w, h);
+
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+
+          const rw = Math.floor(w * newDpr);
+          const rh = Math.floor(h * newDpr);
+          sceneRT.setSize(rw, rh);
+          const hw = Math.max(2, Math.floor(rw * 0.5));
+          const hh = Math.max(2, Math.floor(rh * 0.5));
+          bloomRT1.setSize(hw, hh);
+          bloomRT2.setSize(hw, hh);
+          fxRT.setSize(hw, hh);
+
+          fxHalfMat.uniforms.uResolution.value.set(hw, hh);
+          compositeMat.uniforms.uResolution.value.set(rw, rh);
+          sharedUniforms.uPixelRatio.value = newDpr;
+        }
+        window.addEventListener('resize', onResize);
+
+        // =====================================================================
+        // 10. ANIMATION LOOP, FRUSTUM CULLING, AUTO-EXPOSURE & ADAPTIVE QUALITY
+        // =====================================================================
+        const clock = new THREE.Clock();
+        const frustum = new THREE.Frustum();
+        const projScreenMatrix = new THREE.Matrix4();
+        const chunkSphere = new THREE.Sphere();
+        const lightProjVec = new THREE.Vector3();
+        const camForwardVec = new THREE.Vector3();
+
+        let fpsFrames = 0;
+        let fpsAccum = 0;
+        let currentFps = 60;
+
+        function animate() {
+          requestAnimationFrame(animate);
+
+          const dt = Math.min(clock.getDelta(), 0.05);
+          const elapsed = clock.getElapsedTime();
+
+          // Smooth Time-of-Day transitions & Auto-Cycle
+          if (params.autoCycle) {
+            params.timeOfDay = (params.timeOfDay + dt * params.cycleSpeed) % 24.0;
+          } else if (params.isTransitioning) {
+            let diff = params.targetTime - params.timeOfDay;
+            if (diff > 12) diff -= 24;
+            if (diff < -12) diff += 24;
+            if (Math.abs(diff) < 0.015) {
+              params.timeOfDay = params.targetTime;
+              params.isTransitioning = false;
+            } else {
+              params.timeOfDay = (params.timeOfDay + diff * clamp(dt * 3.2, 0, 1) + 24) % 24;
+            }
+          }
+
+          timeSlider.value = params.timeOfDay.toFixed(2);
+          timeDisplay.textContent = formatHour(params.timeOfDay);
+          hudTimeEl.textContent = formatHour24(params.timeOfDay);
+
+          // Sample interpolated Time-of-Day state & exact opposite Sun/Moon directions
+          const tod = sampleTimeOfDay(params.timeOfDay);
+          computeCelestialDirs(params.timeOfDay, sharedUniforms.uSunDir.value, sharedUniforms.uMoonDir.value);
+
+          // Update Sun & Moon Elevation Readouts
+          const sunElevDeg = Math.asin(clamp(sharedUniforms.uSunDir.value.y, -1, 1)) * (180 / Math.PI);
+          const moonElevDeg = Math.asin(clamp(sharedUniforms.uMoonDir.value.y, -1, 1)) * (180 / Math.PI);
+          sunElevEl.textContent = `${sunElevDeg >= 0 ? '+' : ''}${sunElevDeg.toFixed(1)}°`;
+          moonElevEl.textContent = `${moonElevDeg >= 0 ? '+' : ''}${moonElevDeg.toFixed(1)}°`;
+
+          // Horizon-gated Sun & Moon intensities
+          const sunAbove = smoothstep(-0.02, 0.05, sharedUniforms.uSunDir.value.y);
+          const moonAbove = smoothstep(-0.02, 0.05, sharedUniforms.uMoonDir.value.y);
+          const effectiveSunInt = tod.sunInt * params.sunIntensityMult * sunAbove;
+          const effectiveMoonInt = tod.moonInt * params.moonIntensityMult * moonAbove;
+
+          // Update shared uniforms
+          sharedUniforms.uTime.value = elapsed;
+          sharedUniforms.uZenithColor.value.setRGB(tod.zenith[0], tod.zenith[1], tod.zenith[2]);
+          sharedUniforms.uHorizonColor.value.setRGB(tod.horizon[0], tod.horizon[1], tod.horizon[2]);
+          sharedUniforms.uSunGlowColor.value.setRGB(tod.sunGlow[0], tod.sunGlow[1], tod.sunGlow[2]);
+          sharedUniforms.uSunColor.value.setRGB(tod.sunColor[0], tod.sunColor[1], tod.sunColor[2]);
+          sharedUniforms.uSunIntensity.value = effectiveSunInt;
+          sharedUniforms.uSunDiskSize.value = params.sunDiskSize;
+          sharedUniforms.uSunGlow.value = params.sunGlow;
+          sharedUniforms.uMoonColor.value.setRGB(tod.moonColor[0], tod.moonColor[1], tod.moonColor[2]);
+          sharedUniforms.uMoonIntensity.value = effectiveMoonInt;
+          sharedUniforms.uHemiSky.value.setRGB(tod.hemiSky[0], tod.hemiSky[1], tod.hemiSky[2]);
+          sharedUniforms.uHemiGround.value.setRGB(tod.hemiGround[0], tod.hemiGround[1], tod.hemiGround[2]);
+          sharedUniforms.uFogColor.value.setRGB(tod.fogColor[0], tod.fogColor[1], tod.fogColor[2]);
+          sharedUniforms.uMistColor.value.setRGB(tod.mistColor[0], tod.mistColor[1], tod.mistColor[2]);
+          sharedUniforms.uFogDensity.value = tod.fogDensity;
+          sharedUniforms.uMistDensity.value = tod.mistDensity * params.mistMultiplier;
+          sharedUniforms.uCloudCover.value = tod.cloudCover;
+          sharedUniforms.uCloudTint.value.setRGB(tod.cloudTint[0], tod.cloudTint[1], tod.cloudTint[2]);
+          sharedUniforms.uCloudLit.value.setRGB(tod.cloudLit[0], tod.cloudLit[1], tod.cloudLit[2]);
+          sharedUniforms.uWindStrength.value = tod.windBase * params.windStrength;
+          sharedUniforms.uBladeLengthScale.value = params.bladeLength;
+          sharedUniforms.uDewIntensity.value = clamp(tod.dew * params.dewMultiplier, 0.0, 2.0);
+          // LOD-FIX
+          sharedUniforms.uDirtVisibility.value = params.dirtVisibility;
+          sharedUniforms.uFarGrassDetail.value = params.farGrassDetail;
+          sharedUniforms.uShowLodRings.value = params.showLodRings ? 1.0 : 0.0;
+          sharedUniforms.uGrassSat.value = tod.grassSat;
+          sharedUniforms.uNightFactor.value = tod.nightShift;
+          sharedUniforms.uFireflyStrength.value = tod.fireflies;
+          sharedUniforms.uPollenStrength.value = tod.pollen;
+          sharedUniforms.uInsectStrength.value = tod.insects;
+
+          // Update camera & world-locked infinite chunks
+          updateCamera(dt, elapsed);
+          camera.updateMatrixWorld();
+          sharedUniforms.uCamPos.value.copy(camera.position);
+
+          skyMesh.position.copy(camera.position);
+
+          // LOD-FIX: Snap radial ground center to its finest 1.5m cell size so terrain doesn't swim
+          groundUniforms.uCenterXZ.value.set(
+            Math.round(camera.position.x / GROUND_SNAP_STEP) * GROUND_SNAP_STEP,
+            Math.round(camera.position.z / GROUND_SNAP_STEP) * GROUND_SNAP_STEP
+          );
+
+          const fStep = 12.0;
+          floraUniforms.uCenterSnap.value.set(
+            Math.round(camera.position.x / fStep) * fStep,
+            Math.round(camera.position.z / fStep) * fStep
+          );
+
+          // LOD-FIX: Staged adaptive quality scaler (1: R2 tufts -> 2: R1 density -> 3: R1/R2 segments -> 4: R0 density)
+          // Never shortens ring distances; widens survivors by 1/sqrt(keepFraction) via instanceCount only
+          const qMult = QUALITY_MAP[params.quality] !== undefined ? QUALITY_MAP[params.quality] : 1.0;
+          const qualityBudget = clamp(qMult * adaptiveScale, 0.0, 1.0);
+          const degrade = 1.0 - qualityBudget;
+
+          const r2StageKeep = lerp(1.0, 0.30, clamp(degrade / 0.30, 0.0, 1.0));
+          const r1StageKeep = lerp(1.0, 0.32, clamp((degrade - 0.30) / 0.30, 0.0, 1.0));
+          const useLowSegs = degrade > 0.60;
+          const r0StageKeep = lerp(1.0, 0.35, clamp((degrade - 0.72) / 0.28, 0.0, 1.0));
+
+          const r0Keep = clamp(r0StageKeep * params.grassDensity, 0.25, 1.0);
+          const r1Keep = clamp(r1StageKeep * params.grassDensity, 0.25, 1.0);
+          const r0WidthMul = 1.0 / Math.sqrt(r0Keep);
+          const r1WidthMul = 2.2 / Math.sqrt(r1Keep);
+
+          const activeLod1Geo = useLowSegs ? lod1GeoLow : lod1Geo;
+          const activeLod2Geo = useLowSegs ? lod2GeoLow : lod2Geo;
+
+          lod0Geo.instanceCount = Math.floor(LOD0_MAX_BLADES * r0Keep);
+          activeLod1Geo.instanceCount = Math.floor(LOD1_MAX_BLADES * r1Keep);
+          floraGeo.instanceCount = Math.floor(FLORA_COUNT * clamp(qualityBudget * params.grassDensity, 0.25, 1.0));
+
+          // Update frustum for chunk culling
+          projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+          frustum.setFromProjectionMatrix(projScreenMatrix);
+
+          let visibleChunks = 0;
+          let visibleBlades = 0;
+          // LOD-FIX: Per-ring visible instance totals for HUD readout
+          let visibleR0 = 0;
+          let visibleR1 = 0;
+          let visibleR2 = 0;
+
+          // LOD-FIX: Dynamic R0/R1/R2 fade ranges driven by GUI (never shortened by quality scaler)
+          const r0OutStart = Math.max(8.0, params.r0ToR1Dist - 4.0);
+          const r0OutEnd = params.r0ToR1Dist + 6.0;
+          const r1InStart = Math.max(6.0, params.r0ToR1Dist - 8.0);
+          const r1InEnd = params.r0ToR1Dist + 4.0;
+          const r1OutEnd = params.r1OuterDist;
+          const r1OutStart = Math.max(r1InEnd + 8.0, r1OutEnd - 25.0);
+
+          const c0x = Math.round(camera.position.x / LOD0_CHUNK_SIZE) * LOD0_CHUNK_SIZE;
+          const c0z = Math.round(camera.position.z / LOD0_CHUNK_SIZE) * LOD0_CHUNK_SIZE;
+          const r0 = LOD0_CHUNK_SIZE * 0.85;
+          const half0 = LOD0_CHUNK_SIZE * 0.5;
+
+          for (let i = 0; i < lod0Chunks.length; i++) {
+            const ch = lod0Chunks[i];
+            const wx = c0x + ch.ix * LOD0_CHUNK_SIZE;
+            const wz = c0z + ch.iz * LOD0_CHUNK_SIZE;
+            const wy = getTerrainHeightJS(wx, wz);
+
+            chunkSphere.center.set(wx, wy + 0.8, wz);
+            chunkSphere.radius = r0;
+            const dx0 = Math.abs(wx - camera.position.x);
+            const dz0 = Math.abs(wz - camera.position.z);
+            const nearestDist0 = Math.hypot(Math.max(0.0, dx0 - half0), Math.max(0.0, dz0 - half0));
+            const inView = nearestDist0 <= r0OutEnd && frustum.intersectsSphere(chunkSphere);
+            ch.mesh.visible = inView;
+            if (inView) {
+              const u = ch.mesh.material.uniforms;
+              u.uChunkOrigin.value.set(wx, wz);
+              // LOD-FIX: Widen R0 blades by 1/sqrt(r0Keep) when density is reduced
+              u.uWidthMul.value = r0WidthMul;
+              u.uFadeStart.value = r0OutStart;
+              u.uFadeEnd.value = r0OutEnd;
+              u.uFadeOutStart.value = r0OutStart;
+              u.uFadeOutEnd.value = r0OutEnd;
+              visibleChunks++;
+              visibleR0 += lod0Geo.instanceCount;
+              visibleBlades += lod0Geo.instanceCount;
+            }
+          }
+
+          const c1x = Math.round(camera.position.x / LOD1_CHUNK_SIZE) * LOD1_CHUNK_SIZE;
+          const c1z = Math.round(camera.position.z / LOD1_CHUNK_SIZE) * LOD1_CHUNK_SIZE;
+          const r1 = LOD1_CHUNK_SIZE * 0.85;
+          const half1 = LOD1_CHUNK_SIZE * 0.5;
+
+          for (let i = 0; i < lod1Chunks.length; i++) {
+            const ch = lod1Chunks[i];
+            const wx = c1x + ch.ix * LOD1_CHUNK_SIZE;
+            const wz = c1z + ch.iz * LOD1_CHUNK_SIZE;
+            const wy = getTerrainHeightJS(wx, wz);
+
+            chunkSphere.center.set(wx, wy + 1.0, wz);
+            chunkSphere.radius = r1;
+            // LOD-FIX: Radial ring selection covering [r1InStart, r1OutEnd] with frustum culling
+            const dx = Math.abs(wx - camera.position.x);
+            const dz = Math.abs(wz - camera.position.z);
+            const nearestDist = Math.hypot(Math.max(0.0, dx - half1), Math.max(0.0, dz - half1));
+            const farthestDist = Math.hypot(dx + half1, dz + half1);
+            const inRadialRing = farthestDist >= r1InStart && nearestDist <= r1OutEnd;
+            const inView = inRadialRing && frustum.intersectsSphere(chunkSphere);
+            ch.mesh.visible = inView;
+            if (inView) {
+              // LOD-FIX: Swap pre-allocated R1 geometry for segment reduction & widen by 1/sqrt(r1Keep)
+              if (ch.mesh.geometry !== activeLod1Geo) ch.mesh.geometry = activeLod1Geo;
+              const u = ch.mesh.material.uniforms;
+              u.uChunkOrigin.value.set(wx, wz);
+              u.uWidthMul.value = r1WidthMul;
+              u.uFadeStart.value = r1OutStart;
+              u.uFadeEnd.value = r1OutEnd;
+              u.uFadeInStart.value = r1InStart;
+              u.uFadeInEnd.value = r1InEnd;
+              u.uFadeOutStart.value = r1OutStart;
+              u.uFadeOutEnd.value = r1OutEnd;
+              visibleChunks++;
+              visibleR1 += activeLod1Geo.instanceCount;
+              visibleBlades += activeLod1Geo.instanceCount;
+            }
+          }
+
+          // LOD-FIX: Circular R2 tuft ring (60m to 340m, fadeIn 60..85m, fadeOut 300..340m, capped at 100k tufts)
+          const r2InEnd = r1OutStart;
+          const r2InStart = Math.max(35.0, r2InEnd - 25.0);
+          const r2OutStart = 300.0;
+          const r2OutEnd = 340.0;
+          const c2x = Math.round(camera.position.x / LOD2_CHUNK_SIZE) * LOD2_CHUNK_SIZE;
+          const c2z = Math.round(camera.position.z / LOD2_CHUNK_SIZE) * LOD2_CHUNK_SIZE;
+          const r2SphereR = LOD2_CHUNK_SIZE * 0.85;
+          const half2 = LOD2_CHUNK_SIZE * 0.5;
+          let visibleLod2Chunks = 0;
+
+          for (let i = 0; i < lod2Chunks.length; i++) {
+            const ch = lod2Chunks[i];
+            const wx = c2x + ch.ix * LOD2_CHUNK_SIZE;
+            const wz = c2z + ch.iz * LOD2_CHUNK_SIZE;
+            const wy = getTerrainHeightJS(wx, wz);
+
+            chunkSphere.center.set(wx, wy + 1.0, wz);
+            chunkSphere.radius = r2SphereR;
+            const dx = Math.abs(wx - camera.position.x);
+            const dz = Math.abs(wz - camera.position.z);
+            const nearestDist = Math.hypot(Math.max(0.0, dx - half2), Math.max(0.0, dz - half2));
+            const farthestDist = Math.hypot(dx + half2, dz + half2);
+            const inRadialRing = farthestDist >= r2InStart && nearestDist <= r2OutEnd;
+            const inView = inRadialRing && frustum.intersectsSphere(chunkSphere);
+            ch.mesh.visible = inView;
+            if (inView) {
+              // LOD-FIX: Swap pre-allocated R2 geometry for segment reduction
+              if (ch.mesh.geometry !== activeLod2Geo) ch.mesh.geometry = activeLod2Geo;
+              const u = ch.mesh.material.uniforms;
+              u.uChunkOrigin.value.set(wx, wz);
+              u.uFadeStart.value = r2OutStart;
+              u.uFadeEnd.value = r2OutEnd;
+              u.uFadeInStart.value = r2InStart;
+              u.uFadeInEnd.value = r2InEnd;
+              u.uFadeOutStart.value = r2OutStart;
+              u.uFadeOutEnd.value = r2OutEnd;
+              visibleLod2Chunks++;
+            }
+          }
+
+          // LOD-FIX: Compute R2 instanceCount and widen surviving tufts by 1/sqrt(r2Keep)
+          const r2DesiredKeep = clamp(r2StageKeep * params.r2TuftDensity, 0.15, 1.0);
+          const desiredLod2 = Math.floor(LOD2_MAX_TUFTS * r2DesiredKeep);
+          const actualLod2 = visibleLod2Chunks > 0
+            ? Math.min(desiredLod2, Math.floor(LOD2_TOTAL_CAP / visibleLod2Chunks))
+            : 0;
+          activeLod2Geo.instanceCount = actualLod2;
+          const r2Keep = clamp(actualLod2 / LOD2_MAX_TUFTS, 0.10, 1.0);
+          const r2WidthMul = 1.0 / Math.sqrt(r2Keep);
+          for (let i = 0; i < lod2Chunks.length; i++) {
+            if (lod2Chunks[i].mesh.visible) {
+              lod2Chunks[i].mesh.material.uniforms.uWidthMul.value = r2WidthMul;
+            }
+          }
+
+          visibleChunks += visibleLod2Chunks;
+          visibleR2 = visibleLod2Chunks * actualLod2;
+          visibleBlades += visibleR2;
+
+          // Active Celestial Light Projection (Sun during day, Moon during night)
+          const useSunForFx = sharedUniforms.uSunDir.value.y > -0.01;
+          const activeDir = useSunForFx ? sharedUniforms.uSunDir.value : sharedUniforms.uMoonDir.value;
+          const activeHorizonFade = smoothstep(-0.01, 0.05, activeDir.y);
+
+          lightProjVec.copy(activeDir).multiplyScalar(400).add(camera.position);
+          lightProjVec.project(camera);
+          const lightInFront = lightProjVec.z < 1.0;
+          const lightUvX = lightProjVec.x * 0.5 + 0.5;
+          const lightUvY = lightProjVec.y * 0.5 + 0.5;
+          const distFromScreenCenter = Math.hypot(lightUvX - 0.5, lightUvY - 0.5);
+          const screenFade = lightInFront ? smoothstep(1.38, 0.62, distFromScreenCenter) : 0.0;
+
+          // Cloud occlusion attenuation for Lens Flare & Auto-Exposure
+          const cloudOcc = estimateCloudOcclusionJS(activeDir, elapsed, tod.cloudCover);
+          const lightVisibility = activeHorizonFade * screenFade * (1.0 - cloudOcc);
+
+          // Smooth Auto-Exposure (Eye Adaptation)
+          camera.getWorldDirection(camForwardVec);
+          const lookAtSun = clamp(camForwardVec.dot(sharedUniforms.uSunDir.value), 0.0, 1.0);
+          const sunGlareAdapt = Math.pow(lookAtSun, 3.0) * sunAbove * (1.0 - cloudOcc) * 0.22;
+          const targetExposure = tod.exposure * (1.0 - sunGlareAdapt);
+          if (params.autoExposure) {
+            adaptedExposure = lerp(adaptedExposure, targetExposure, clamp(dt * 1.8, 0, 1));
+          } else {
+            adaptedExposure = tod.exposure;
+          }
+
+          // Update Half-Res FX uniforms
+          fxHalfMat.uniforms.uTime.value = elapsed;
+          fxHalfMat.uniforms.uLightScreenPos.value.set(lightUvX, lightUvY);
+          fxHalfMat.uniforms.uLightVisibility.value = adaptiveThrottleFx ? lightVisibility * 0.35 : lightVisibility;
+          if (useSunForFx) {
+            fxHalfMat.uniforms.uLightColor.value.copy(sharedUniforms.uSunGlowColor.value);
+            fxHalfMat.uniforms.uIsMoon.value = 0.0;
+            fxHalfMat.uniforms.uGodRayStrength.value = adaptiveThrottleFx ? 0.0 : tod.godRays * params.godRayStrength;
+          } else {
+            fxHalfMat.uniforms.uLightColor.value.copy(sharedUniforms.uMoonColor.value);
+            fxHalfMat.uniforms.uIsMoon.value = 1.0;
+            fxHalfMat.uniforms.uGodRayStrength.value = 0.0;
+          }
+          fxHalfMat.uniforms.uFlareEnabled.value = params.lensFlare ? 1.0 : 0.0;
+          fxHalfMat.uniforms.uFlareIntensity.value = params.flareIntensity;
+          fxHalfMat.uniforms.uLensDirt.value = params.lensDirt;
+
+          // Update Composite uniforms
+          compositeMat.uniforms.uTime.value = elapsed;
+          compositeMat.uniforms.uExposure.value = adaptedExposure * params.exposureOffset;
+          compositeMat.uniforms.uBloomStrength.value = params.bloomStrength;
+          compositeMat.uniforms.uDofStrength.value = adaptiveThrottleFx ? 0.0 : params.dofStrength;
+          compositeMat.uniforms.uChromaticAberration.value = params.chromaticAberration;
+          compositeMat.uniforms.uHeatHaze.value = tod.heatHaze;
+          compositeMat.uniforms.uNightShift.value = tod.nightShift;
+
+          // ===================================================================
+          // RENDER PASSES
+          // ===================================================================
+          // Pass 1: Render 3D scene to HDR RenderTarget (+ DepthTexture)
+          renderer.setRenderTarget(sceneRT);
+          renderer.clear(true, true, false);
+          renderer.render(scene, camera);
+
+          // Pass 2: Extract Bloom highlights
+          fsQuad.material = bloomExtractMat;
+          bloomExtractMat.uniforms.tDiffuse.value = sceneRT.texture;
+          bloomExtractMat.uniforms.uThreshold.value = lerp(0.68, 0.46, tod.nightShift);
+          renderer.setRenderTarget(bloomRT1);
+          renderer.render(fsScene, fsCam);
+
+          // Pass 3 & 4: Two-pass separable Gaussian Blur (H + V)
+          fsQuad.material = blurMat;
+          blurMat.uniforms.tDiffuse.value = bloomRT1.texture;
+          blurMat.uniforms.uDir.value.set(1.6 / bloomRT1.width, 0.0);
+          renderer.setRenderTarget(bloomRT2);
+          renderer.render(fsScene, fsCam);
+
+          blurMat.uniforms.tDiffuse.value = bloomRT2.texture;
+          blurMat.uniforms.uDir.value.set(0.0, 1.6 / bloomRT1.height);
+          renderer.setRenderTarget(bloomRT1);
+          renderer.render(fsScene, fsCam);
+
+          // Pass 5: Half-Resolution God Rays, Lens Flare & Lens Dirt
+          fsQuad.material = fxHalfMat;
+          renderer.setRenderTarget(fxRT);
+          renderer.render(fsScene, fsCam);
+
+          // Pass 6: Final Composite to Screen
+          fsQuad.material = compositeMat;
+          renderer.setRenderTarget(null);
+          renderer.render(fsScene, fsCam);
+
+          // ===================================================================
+          // FPS COUNTER & ADAPTIVE QUALITY SCALER
+          // ===================================================================
+          fpsFrames++;
+          fpsAccum += dt;
+          if (fpsAccum >= 0.45) {
+            currentFps = Math.round(fpsFrames / fpsAccum);
+            fpsFrames = 0;
+            fpsAccum = 0;
+
+            // UI-RESTYLE: Update card FPS text and threshold colors (#86d98f / #e6c35c / #e07a7a)
+            fpsValEl.textContent = `${currentFps} FPS`;
+            fpsValEl.style.color = currentFps >= 45 ? '#86d98f' : currentFps >= 30 ? '#e6c35c' : '#e07a7a';
+            bladesValEl.textContent = `${Math.round(visibleBlades / 1000)}k`;
+            chunksValEl.textContent = String(visibleChunks);
+            scaleValEl.textContent = `${Math.round(qualityBudget * 100)}%`;
+            // LOD-FIX: Per-ring instance counts readout (R0 / R1 / R2)
+            ringsValEl.textContent = `${Math.round(visibleR0 / 1000)}k / ${Math.round(visibleR1 / 1000)}k / ${Math.round(visibleR2 / 1000)}k`;
+
+            if (params.adaptiveQuality) {
+              if (currentFps < 44) {
+                // LOD-FIX: Allow adaptiveScale to traverse all 4 degradation stages
+                adaptiveScale = Math.max(0.10, adaptiveScale - 0.06);
+                if (currentFps < 34) adaptiveThrottleFx = true;
+              } else if (currentFps > 55) {
+                adaptiveThrottleFx = false;
+                if (adaptiveScale < 1.0) {
+                  adaptiveScale = Math.min(1.0, adaptiveScale + 0.03);
+                }
+              }
+            } else {
+              adaptiveScale = 1.0;
+              adaptiveThrottleFx = false;
+            }
+          }
+        }
+
+        // Start animation loop
+        animate();
+      } catch (err) {
+        console.error(err);
+        showMessage('WebGL Initialization Error', err.message || 'An unexpected WebGL error occurred.');
+      }
+    };
+  })();
+  </script>
+</body>
+</html>
