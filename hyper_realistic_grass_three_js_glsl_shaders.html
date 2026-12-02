@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hyper-Realistic Grass — Three.js & GLSL Shaders</title>
+    <!-- Tailwind CSS for clean HUD styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b1116;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            touch-action: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom sleek range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.16);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #86efac;
+            border: 2px solid #0f172a;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(134, 239, 172, 0.55);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        .glass-panel {
+            background: rgba(12, 18, 24, 0.68);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+        }
+        .preset-btn.active {
+            background: rgba(134, 239, 172, 0.22);
+            border-color: rgba(134, 239, 172, 0.65);
+            color: #bbf7d0;
+        }
+        /* Custom scrollbar for mobile panel */
+        .panel-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top-Left Title & Telemetry Badge -->
+    <div class="fixed top-4 left-4 z-20 flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-6rem)]">
+        <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white">
+                    Hyper-Realistic Grass Shader
+                </h1>
+            </div>
+            <p class="text-[11px] sm:text-xs text-slate-300/80 mt-0.5">
+                Three.js + WebGL Instanced Geometry &amp; Custom GLSL
+            </p>
+            <div class="flex flex-wrap items-center gap-3 mt-2 pt-2 border-t border-white/10 text-[11px] text-emerald-200/90 font-mono">
+                <span id="stat-blades">95,000 blades</span>
+                <span class="text-white/25">•</span>
+                <span id="stat-fps">60 FPS</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top-Right Toggle Controls Button -->
+    <div class="fixed top-4 right-4 z-30 flex items-center gap-2">
+        <button id="btn-reset-cam" title="Reset Camera"
+            class="glass-panel hover:bg-white/15 active:scale-95 transition rounded-xl p-2.5 text-slate-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+        </button>
+        <button id="btn-toggle-hud"
+            class="glass-panel hover:bg-white/15 active:scale-95 transition rounded-xl px-3.5 py-2.5 text-xs font-medium text-white flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+            </svg>
+            <span class="hidden sm:inline">Shader Controls</span>
+        </button>
+    </div>
+
+    <!-- Collapsible Shader Controls Panel -->
+    <aside id="controls-panel"
+        class="fixed top-16 right-4 z-20 w-[calc(100vw-2rem)] sm:w-80 max-h-[calc(100vh-6rem)] overflow-y-auto panel-scroll glass-panel rounded-2xl p-4 transition-all duration-300 origin-top-right">
+        
+        <!-- Lighting Presets -->
+        <div class="mb-4">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">Lighting Presets</div>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button data-preset="golden" class="preset-btn active text-xs py-2 px-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition font-medium">
+                    Golden Hour
+                </button>
+                <button data-preset="midday" class="preset-btn text-xs py-2 px-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition font-medium">
+                    Midday Meadow
+                </button>
+                <button data-preset="dawn" class="preset-btn text-xs py-2 px-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition font-medium">
+                    Misty Dawn
+                </button>
+                <button data-preset="twilight" class="preset-btn text-xs py-2 px-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition font-medium">
+                    Twilight Wind
+                </button>
+            </div>
+        </div>
+
+        <!-- Uniform Sliders -->
+        <div class="space-y-3.5">
+            <!-- Sun Elevation -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Sun Elevation</span>
+                    <span id="val-sun-elev" class="font-mono text-emerald-300">22°</span>
+                </div>
+                <input id="ctrl-sun-elev" type="range" min="4" max="78" step="1" value="22">
+            </div>
+
+            <!-- Sun Azimuth -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Sun Direction</span>
+                    <span id="val-sun-azim" class="font-mono text-emerald-300">35°</span>
+                </div>
+                <input id="ctrl-sun-azim" type="range" min="0" max="360" step="1" value="35">
+            </div>
+
+            <!-- Wind Strength -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Wind Strength</span>
+                    <span id="val-wind" class="font-mono text-emerald-300">1.00</span>
+                </div>
+                <input id="ctrl-wind" type="range" min="0" max="2.5" step="0.05" value="1.0">
+            </div>
+
+            <!-- Wind Speed -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Gust Speed</span>
+                    <span id="val-wind-speed" class="font-mono text-emerald-300">1.00</span>
+                </div>
+                <input id="ctrl-wind-speed" type="range" min="0.2" max="2.5" step="0.05" value="1.0">
+            </div>
+
+            <!-- Subsurface Scattering -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Subsurface Scattering</span>
+                    <span id="val-sss" class="font-mono text-emerald-300">0.85</span>
+                </div>
+                <input id="ctrl-sss" type="range" min="0" max="1.6" step="0.05" value="0.85">
+            </div>
+
+            <!-- Dry / Golden Mix -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Dry / Golden Blades</span>
+                    <span id="val-dry" class="font-mono text-emerald-300">0.28</span>
+                </div>
+                <input id="ctrl-dry" type="range" min="0" max="1" step="0.02" value="0.28">
+            </div>
+
+            <!-- Blade Height -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Blade Height Scale</span>
+                    <span id="val-height" class="font-mono text-emerald-300">1.00</span>
+                </div>
+                <input id="ctrl-height" type="range" min="0.45" max="1.8" step="0.05" value="1.0">
+            </div>
+
+            <!-- Cloud Shadows -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Cloud Shadows</span>
+                    <span id="val-clouds" class="font-mono text-emerald-300">0.55</span>
+                </div>
+                <input id="ctrl-clouds" type="range" min="0" max="1" step="0.05" value="0.55">
+            </div>
+        </div>
+
+        <!-- Interaction Hint -->
+        <div class="mt-4 pt-3 border-t border-white/10 text-[11px] text-slate-400 leading-relaxed">
+            <span class="text-emerald-300 font-medium">Controls:</span> Drag to orbit • Scroll/Pinch to zoom • Move cursor across the meadow to part the grass.
+        </div>
+    </aside>
+
+    <!-- Bottom Status Toast (replaces alert/confirm) -->
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-4 py-2 text-xs text-emerald-200 opacity-0 pointer-events-none transition-opacity duration-300">
+        Ready
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // =========================================================================
+        // 1. CONFIGURATION & DETERMINISTIC NOISE FOR TERRAIN + CLUMPING
+        // =========================================================================
+        const FIELD_SIZE = 44;         // World units across the square meadow
+        const BLADE_COUNT = 95000;     // High-density instanced grass blades
+        const BLADE_SEGMENTS = 5;      // Vertical segments per curved 3D blade
+        const BLADE_BASE_WIDTH = 0.085;
+        const BLADE_BASE_HEIGHT = 1.05;
+
+        // Fast 2D hash & value noise in JS (matches terrain height precisely)
+        function hash2D(x, y) {
+            let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+            return n - Math.floor(n);
+        }
+
+        function valueNoise2D(x, y) {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            const fx = x - ix;
+            const fy = y - iy;
+            const ux = fx * fx * (3.0 - 2.0 * fx);
+            const uy = fy * fy * (3.0 - 2.0 * fy);
+
+            const a = hash2D(ix, iy);
+            const b = hash2D(ix + 1, iy);
+            const c = hash2D(ix, iy + 1);
+            const d = hash2D(ix + 1, iy + 1);
+
+            return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+        }
+
+        function fbm2D(x, y, octaves = 3) {
+            let value = 0.0;
+            let amp = 0.5;
+            let freq = 1.0;
+            for (let i = 0; i < octaves; i++) {
+                value += amp * (valueNoise2D(x * freq, y * freq) * 2.0 - 1.0);
+                freq *= 2.03;
+                amp *= 0.5;
+            }
+            return value;
+        }
+
+        // Rolling meadow height function used by both terrain mesh & grass placement
+        function getTerrainHeight(x, z) {
+            const h1 = Math.sin(x * 0.085) * Math.cos(z * 0.075) * 1.15;
+            const h2 = fbm2D(x * 0.06 + 4.2, z * 0.06 - 1.7, 3) * 1.35;
+            const bowl = Math.min(1.0, (x * x + z * z) / (FIELD_SIZE * FIELD_SIZE * 0.45)) * 0.4;
+            return h1 + h2 - bowl;
+        }
+
+        // =========================================================================
+        // 2. SHARED GLSL NOISE FUNCTIONS
+        // =========================================================================
+        const GLSL_NOISE = `
+            vec2 hash22(vec2 p) {
+                p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+                return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+            }
+
+            float simplexNoise(vec2 p) {
+                const float K1 = 0.366025404; // (sqrt(3)-1)/2
+                const float K2 = 0.211324865; // (3-sqrt(3))/6
+                vec2 i = floor(p + (p.x + p.y) * K1);
+                vec2 a = p - i + (i.x + i.y) * K2;
+                vec2 o = (a.x > a.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+                vec2 b = a - o + K2;
+                vec2 c = a - 1.0 + 2.0 * K2;
+                vec3 h = max(0.5 - vec3(dot(a, a), dot(b, b), dot(c, c)), 0.0);
+                vec3 n = h * h * h * h * vec3(
+                    dot(a, hash22(i + 0.0)),
+                    dot(b, hash22(i + o)),
+                    dot(c, hash22(i + 1.0))
+                );
+                return dot(n, vec3(70.0));
+            }
+
+            float fbmNoise(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+                for (int i = 0; i < 3; i++) {
+                    v += a * simplexNoise(p);
+                    p = rot * p * 2.02;
+                    a *= 0.5;
+                }
+                return v;
+            }
+        `;
+
+        // =========================================================================
+        // 3. CUSTOM GLSL SHADERS — GRASS BLADES
+        // =========================================================================
+        const grassVertexShader = `
+            precision highp float;
+
+            attribute vec3 aOffset;       // World X, Terrain Y, World Z
+            attribute vec2 aScale;        // Width multiplier, Height multiplier
+            attribute float aRotation;    // Y-axis rotation (radians)
+            attribute float aLean;        // Natural droop/curve amount
+            attribute float aColorMix;    // Per-blade hue/dryness seed
+
+            uniform float uTime;
+            uniform float uWindStrength;
+            uniform float uWindSpeed;
+            uniform float uHeightScale;
+            uniform vec3 uInteractorPos;
+            uniform float uInteractorActive;
+
+            varying vec2 vUv;
+            varying vec3 vWorldPos;
+            varying vec3 vNormal;
+            varying float vColorMix;
+            varying float vWindWave;
+            varying float vClump;
+            varying float vBladeHeight;
+
+            ${GLSL_NOISE}
+
+            mat3 rotateY(float angle) {
+                float c = cos(angle);
+                float s = sin(angle);
+                return mat3(
+                     c, 0.0, s,
+                    0.0, 1.0, 0.0,
+                    -s, 0.0, c
+                );
+            }
+
+            void main() {
+                vUv = uv;
+                vColorMix = aColorMix;
+
+                // Vertical progress along blade: 0.0 at root -> 1.0 at tip
+                float t = uv.y;
+                float t2 = t * t;
+
+                // Organic clumping noise across the meadow
+                float clumpNoise = fbmNoise(aOffset.xz * 0.14) * 0.5 + 0.5;
+                vClump = clumpNoise;
+
+                // Taper blade width smoothly toward a sharp natural tip
+                float widthTaper = pow(1.0 - t, 0.62);
+                vec3 localPos = position;
+                localPos.x *= aScale.x * widthTaper;
+
+                float finalHeight = aScale.y * uHeightScale * (0.78 + clumpNoise * 0.45);
+                localPos.y *= finalHeight;
+                vBladeHeight = finalHeight;
+
+                // Subtle V-fold cross-section along blade center for realistic specular glint
+                float edgeFactor = abs(uv.x - 0.5) * 2.0;
+                localPos.z += edgeFactor * 0.014 * aScale.x * (1.0 - t * 0.7);
+
+                // Natural quadratic arch (droop) along local +Z
+                float naturalCurve = aLean * t2 * finalHeight * 0.55;
+                localPos.z += naturalCurve;
+                // Slightly shorten Y as the blade arches to preserve blade length
+                localPos.y -= naturalCurve * naturalCurve * 0.28;
+
+                // Compute analytical tangent & curved normal in local space
+                float dZdt = 2.0 * aLean * t * finalHeight * 0.55;
+                vec3 localNormal = normalize(vec3((uv.x - 0.5) * 0.75, dZdt * 0.65 + 0.35, 1.0));
+
+                // Rotate blade around Y axis
+                mat3 rotMat = rotateY(aRotation);
+                vec3 rotatedPos = rotMat * localPos;
+                vec3 worldNormal = normalize(rotMat * localNormal);
+
+                // Multi-layered rolling wind waves (macro gusts + micro tip flutter)
+                vec2 windDir = normalize(vec2(0.85, 0.42));
+                vec2 windUV = aOffset.xz * 0.075 - windDir * uTime * 0.65 * uWindSpeed;
+                float macroWind = fbmNoise(windUV);
+                float gustWave = sin(dot(aOffset.xz, windDir) * 0.22 - uTime * 1.9 * uWindSpeed + macroWind * 2.4);
+                float microFlutter = simplexNoise(aOffset.xz * 0.65 - windDir * uTime * 2.4 * uWindSpeed);
+
+                float windForce = (macroWind * 0.65 + gustWave * 0.35 + 0.32) * uWindStrength;
+                vWindWave = clamp(macroWind * 0.5 + gustWave * 0.35 + 0.5, 0.0, 1.0);
+
+                // Apply wind displacement quadratically so roots stay locked to ground
+                vec2 windOffset = windDir * (windForce * 0.52 + microFlutter * 0.11 * uWindStrength) * t2 * finalHeight;
+                rotatedPos.x += windOffset.x;
+                rotatedPos.z += windOffset.y;
+                rotatedPos.y -= length(windOffset) * 0.28 * t;
+
+                // Interactive mouse/touch parting force
+                if (uInteractorActive > 0.5) {
+                    vec2 toBlade = aOffset.xz - uInteractorPos.xz;
+                    float dist = length(toBlade);
+                    float radius = 2.6;
+                    if (dist < radius) {
+                        float pushStrength = pow(1.0 - dist / radius, 2.0);
+                        vec2 pushDir = (dist > 0.001) ? (toBlade / dist) : vec2(1.0, 0.0);
+                        rotatedPos.xz += pushDir * pushStrength * 0.95 * t2 * finalHeight;
+                        rotatedPos.y -= pushStrength * 0.45 * t2 * finalHeight;
+                    }
+                }
+
+                // Tilt normal slightly with wind for realistic rolling sheen
+                worldNormal = normalize(worldNormal + vec3(windOffset.x * 0.6, 0.25, windOffset.y * 0.6));
+                vNormal = worldNormal;
+
+                vec4 worldPosition = modelMatrix * vec4(aOffset + rotatedPos, 1.0);
+                vWorldPos = worldPosition.xyz;
+
+                gl_Position = projectionMatrix * viewMatrix * worldPosition;
+            }
+        `;
+
+        const grassFragmentShader = `
+            precision highp float;
+
+            uniform float uTime;
+            uniform vec3 uSunDir;
+            uniform vec3 uSunColor;
+            uniform vec3 uSkyColor;
+            uniform vec3 uHorizonColor;
+            uniform float uSSSStrength;
+            uniform float uDryMix;
+            uniform float uCloudStrength;
+            uniform float uWindSpeed;
+
+            varying vec2 vUv;
+            varying vec3 vWorldPos;
+            varying vec3 vNormal;
+            varying float vColorMix;
+            varying float vWindWave;
+            varying float vClump;
+            varying float vBladeHeight;
+
+            ${GLSL_NOISE}
+
+            void main() {
+                float t = vUv.y; // 0 = root, 1 = tip
+                vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                vec3 sunDir = normalize(uSunDir);
+
+                // Flip normal if viewing backside of blade so lighting stays two-sided
+                vec3 N = normalize(vNormal);
+                if (!gl_FrontFacing) {
+                    N = -N;
+                }
+                // Blend slightly toward world UP for soft lush meadow shading
+                N = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.35));
+
+                // --- 1. BASE COLOR PALETTE (Lush Emerald + Sunlit Tips + Dry Straw) ---
+                vec3 rootLush   = vec3(0.045, 0.115, 0.032);
+                vec3 midLush    = vec3(0.135, 0.315, 0.068);
+                vec3 tipLush    = vec3(0.390, 0.560, 0.125);
+
+                vec3 rootDry    = vec3(0.110, 0.095, 0.040);
+                vec3 tipDry     = vec3(0.640, 0.520, 0.210);
+
+                // Smooth root-to-tip lush gradient
+                vec3 lushColor = mix(rootLush, midLush, smoothstep(0.0, 0.55, t));
+                lushColor = mix(lushColor, tipLush, smoothstep(0.45, 1.0, t));
+
+                // Organic patch color variation across clumps
+                lushColor *= mix(0.84, 1.18, vClump);
+
+                // Mix in dry/golden blades based on per-blade seed & uDryMix
+                float dryFactor = smoothstep(1.0 - uDryMix * 0.95, 1.05, vColorMix) * (0.35 + 0.65 * t);
+                vec3 dryColor = mix(rootDry, tipDry, t);
+                vec3 albedo = mix(lushColor, dryColor, clamp(dryFactor, 0.0, 0.92));
+
+                // Subtle tip sun-bleaching & central blade vein detail
+                float centerVein = 1.0 - abs(vUv.x - 0.5) * 2.0;
+                albedo *= 0.92 + centerVein * 0.12;
+
+                // --- 2. AMBIENT OCCLUSION AT ROOTS ---
+                // Dense self-shadowing near the soil is one of the biggest realism secrets!
+                float ao = mix(0.22, 1.0, pow(t, 0.85));
+
+                // --- 3. DRIFTING CLOUD SHADOWS ---
+                vec2 cloudUV = vWorldPos.xz * 0.028 - vec2(0.035, 0.022) * uTime * uWindSpeed;
+                float cloudMask = smoothstep(-0.25, 0.55, fbmNoise(cloudUV));
+                float sunVisibility = mix(1.0, 0.38 + 0.62 * cloudMask, uCloudStrength);
+
+                // --- 4. DIRECT DIFFUSE + WRAPPED LIGHTING ---
+                float NdotL = dot(N, sunDir);
+                float wrappedDiffuse = clamp((NdotL + 0.45) / 1.45, 0.0, 1.0);
+                vec3 directLight = uSunColor * wrappedDiffuse * sunVisibility * 1.15;
+
+                // Hemisphere sky + ground bounce ambient
+                vec3 ambientLight = mix(vec3(0.06, 0.08, 0.05), uSkyColor * 0.52, 0.35 + 0.65 * t);
+
+                // --- 5. SUBSURFACE SCATTERING (TRANSLUCENCY) ---
+                // When backlit by the sun, thin grass blades glow golden-green!
+                float backLight = pow(clamp(dot(viewDir, -sunDir), 0.0, 1.0), 3.0);
+                float rimLight = pow(1.0 - abs(dot(N, viewDir)), 2.0);
+                float translucency = (backLight * 0.85 + rimLight * 0.25) * pow(t, 1.25) * uSSSStrength * sunVisibility;
+                vec3 sssColor = vec3(0.68, 0.86, 0.16) * uSunColor * translucency * 1.45;
+
+                // --- 6. SPECULAR DEW / WAXY BLADE SHEEN ---
+                vec3 halfVec = normalize(sunDir + viewDir);
+                float spec = pow(max(dot(N, halfVec), 0.0), 28.0) * smoothstep(0.25, 1.0, t) * sunVisibility;
+                // Wind-swept blades catch shimmering highlights
+                vec3 specColor = uSunColor * spec * (0.28 + vWindWave * 0.32);
+
+                // Combine lighting terms
+                vec3 color = albedo * (ambientLight + directLight) * ao + sssColor * ao + specColor * ao;
+
+                // --- 7. ATMOSPHERIC DISTANCE FOG ---
+                float dist = length(cameraPosition - vWorldPos);
+                float fogFactor = 1.0 - exp(-pow(dist * 0.026, 2.0));
+                // Sun-aligned aerial scattering in the fog
+                float sunFogGlow = pow(max(dot(-viewDir, sunDir), 0.0), 6.0);
+                vec3 fogColor = mix(uHorizonColor, uSunColor * 1.1, sunFogGlow * 0.42);
+                color = mix(color, fogColor, clamp(fogFactor, 0.0, 1.0));
+
+                // ACES Filmic Tone Mapping + Gamma
+                color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
+                color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
+
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        // =========================================================================
+        // 4. CUSTOM GLSL SHADERS — TERRAIN UNDERSTORY
+        // =========================================================================
+        const terrainVertexShader = `
+            precision highp float;
+            varying vec3 vWorldPos;
+            varying vec3 vNormal;
+
+            void main() {
+                vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+                vWorldPos = worldPosition.xyz;
+                vNormal = normalize(mat3(modelMatrix) * normal);
+                gl_Position = projectionMatrix * viewMatrix * worldPosition;
+            }
+        `;
+
+        const terrainFragmentShader = `
+            precision highp float;
+
+            uniform float uTime;
+            uniform vec3 uSunDir;
+            uniform vec3 uSunColor;
+            uniform vec3 uSkyColor;
+            uniform vec3 uHorizonColor;
+            uniform float uCloudStrength;
+            uniform float uWindSpeed;
+
+            varying vec3 vWorldPos;
+            varying vec3 vNormal;
+
+            ${GLSL_NOISE}
+
+            void main() {
+                vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                vec3 sunDir = normalize(uSunDir);
+                vec3 N = normalize(vNormal);
+
+                // Rich soil + mossy grass root understory
+                float detail = fbmNoise(vWorldPos.xz * 1.4) * 0.5 + 0.5;
+                float patchNoise = fbmNoise(vWorldPos.xz * 0.14) * 0.5 + 0.5;
+                vec3 soilColor = vec3(0.055, 0.045, 0.028);
+                vec3 mossColor = vec3(0.055, 0.125, 0.032);
+                vec3 albedo = mix(soilColor, mossColor, smoothstep(0.25, 0.8, detail * 0.6 + patchNoise * 0.4));
+
+                // Cloud shadows
+                vec2 cloudUV = vWorldPos.xz * 0.028 - vec2(0.035, 0.022) * uTime * uWindSpeed;
+                float cloudMask = smoothstep(-0.25, 0.55, fbmNoise(cloudUV));
+                float sunVis = mix(1.0, 0.38 + 0.62 * cloudMask, uCloudStrength);
+
+                float diff = max(dot(N, sunDir), 0.0);
+                // Heavily occluded under the dense grass canopy
+                vec3 color = albedo * (uSkyColor * 0.28 + uSunColor * diff * sunVis * 0.65) * 0.62;
+
+                // Matching atmospheric fog
+                float dist = length(cameraPosition - vWorldPos);
+                float fogFactor = 1.0 - exp(-pow(dist * 0.026, 2.0));
+                float sunFogGlow = pow(max(dot(-viewDir, sunDir), 0.0), 6.0);
+                vec3 fogColor = mix(uHorizonColor, uSunColor * 1.1, sunFogGlow * 0.42);
+                color = mix(color, fogColor, clamp(fogFactor, 0.0, 1.0));
+
+                // ACES Filmic + Gamma
+                color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
+                color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
+
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        // =========================================================================
+        // 5. CUSTOM GLSL SHADERS — PROCEDURAL ATMOSPHERIC SKY DOME
+        // =========================================================================
+        const skyVertexShader = `
+            precision highp float;
+            varying vec3 vDir;
+            void main() {
+                vDir = normalize(position);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `;
+
+        const skyFragmentShader = `
+            precision highp float;
+            uniform vec3 uSunDir;
+            uniform vec3 uSunColor;
+            uniform vec3 uSkyColor;
+            uniform vec3 uHorizonColor;
+            uniform float uTime;
+
+            varying vec3 vDir;
+
+            ${GLSL_NOISE}
+
+            void main() {
+                vec3 dir = normalize(vDir);
+                vec3 sunDir = normalize(uSunDir);
+
+                float horizonFactor = pow(1.0 - clamp(dir.y, 0.0, 1.0), 2.8);
+                vec3 col = mix(uSkyColor, uHorizonColor, horizonFactor);
+
+                // Mie-style solar halo & crisp sun disc
+                float sunDot = max(dot(dir, sunDir), 0.0);
+                col += uSunColor * pow(sunDot, 10.0) * 0.42;
+                col += uSunColor * pow(sunDot, 220.0) * 1.8;
+                col += vec3(1.0) * smoothstep(0.9988, 0.9996, sunDot) * 2.5;
+
+                // Soft high-altitude wispy clouds
+                if (dir.y > 0.02) {
+                    vec2 skyUV = dir.xz / (dir.y + 0.18) * 1.6 - vec2(uTime * 0.015, uTime * 0.008);
+                    float c = fbmNoise(skyUV) * 0.5 + 0.5;
+                    float cloudAlpha = smoothstep(0.52, 0.85, c) * smoothstep(0.02, 0.25, dir.y) * 0.45;
+                    vec3 cloudCol = mix(uHorizonColor * 1.25, uSunColor * 1.35, pow(sunDot, 3.0) * 0.7);
+                    col = mix(col, cloudCol, cloudAlpha);
+                }
+
+                // Tone map + Gamma
+                col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+                col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+
+                gl_FragColor = vec4(col, 1.0);
+            }
+        `;
+
+        // =========================================================================
+        // 6. CUSTOM GLSL SHADERS — FLOATING SUNLIT POLLEN / SPORES
+        // =========================================================================
+        const pollenVertexShader = `
+            precision highp float;
+            attribute float aSeed;
+            uniform float uTime;
+            uniform float uWindStrength;
+            uniform float uWindSpeed;
+            varying float vAlpha;
+
+            void main() {
+                vec3 p = position;
+                float t = uTime * uWindSpeed;
+                p.x = mod(p.x + t * (0.4 + uWindStrength * 0.65) + aSeed * 15.0 + 22.0, 44.0) - 22.0;
+                p.z = mod(p.z + t * (0.2 + uWindStrength * 0.35) + aSeed * 9.0 + 22.0, 44.0) - 22.0;
+                p.y += sin(t * 1.4 + aSeed * 25.0) * 0.45;
+
+                vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+                gl_Position = projectionMatrix * mvPos;
+
+                float dist = -mvPos.z;
+                gl_PointSize = clamp((16.0 + aSeed * 14.0) / max(dist, 1.0), 1.5, 6.0);
+                vAlpha = smoothstep(26.0, 6.0, dist) * (0.35 + 0.65 * sin(t * 2.0 + aSeed * 40.0) * 0.5 + 0.5);
+            }
+        `;
+
+        const pollenFragmentShader = `
+            precision highp float;
+            uniform vec3 uSunColor;
+            varying float vAlpha;
+
+            void main() {
+                vec2 c = gl_PointCoord - 0.5;
+                float d = length(c);
+                if (d > 0.5) discard;
+                float glow = pow(1.0 - d * 2.0, 2.0);
+                gl_FragColor = vec4(uSunColor * 1.35, glow * vAlpha * 0.65);
+            }
+        `;
+
+        // =========================================================================
+        // 7. SCENE INITIALIZATION & GEOMETRY BUILDERS
+        // =========================================================================
+        let renderer, scene, camera;
+        let grassMaterial, terrainMaterial, skyMaterial, pollenMaterial;
+        let terrainMesh;
+        let clock;
+
+        // Shared shader uniforms
+        const sharedUniforms = {
+            uTime: { value: 0 },
+            uSunDir: { value: new THREE.Vector3(0.7, 0.38, 0.55).normalize() },
+            uSunColor: { value: new THREE.Color(1.0, 0.82, 0.52) },
+            uSkyColor: { value: new THREE.Color(0.24, 0.44, 0.72) },
+            uHorizonColor: { value: new THREE.Color(0.86, 0.68, 0.48) },
+            uWindStrength: { value: 1.0 },
+            uWindSpeed: { value: 1.0 },
+            uSSSStrength: { value: 0.85 },
+            uDryMix: { value: 0.28 },
+            uHeightScale: { value: 1.0 },
+            uCloudStrength: { value: 0.55 },
+            uInteractorPos: { value: new THREE.Vector3(0, -100, 0) },
+            uInteractorActive: { value: 0.0 }
+        };
+
+        // Orbit camera spherical coordinates
+        const camState = {
+            theta: 0.62,
+            phi: 1.34,
+            radius: 10.5,
+            target: new THREE.Vector3(0, 0.9, 0),
+            targetTheta: 0.62,
+            targetPhi: 1.34,
+            targetRadius: 10.5
+        };
+
+        // Lighting Presets
+        const PRESETS = {
+            golden: {
+                sunElev: 18, sunAzim: 38, wind: 1.0, windSpeed: 1.0, sss: 0.95, dry: 0.32, clouds: 0.55,
+                sunColor: [1.0, 0.78, 0.45], skyColor: [0.22, 0.40, 0.68], horizonColor: [0.88, 0.64, 0.44]
+            },
+            midday: {
+                sunElev: 62, sunAzim: 115, wind: 0.85, windSpeed: 0.95, sss: 0.65, dry: 0.16, clouds: 0.65,
+                sunColor: [1.0, 0.97, 0.88], skyColor: [0.20, 0.52, 0.88], horizonColor: [0.68, 0.82, 0.94]
+            },
+            dawn: {
+                sunElev: 11, sunAzim: 75, wind: 0.55, windSpeed: 0.65, sss: 1.15, dry: 0.22, clouds: 0.40,
+                sunColor: [1.0, 0.74, 0.66], skyColor: [0.26, 0.34, 0.54], horizonColor: [0.84, 0.72, 0.74]
+            },
+            twilight: {
+                sunElev: 6, sunAzim: 215, wind: 1.65, windSpeed: 1.45, sss: 0.75, dry: 0.40, clouds: 0.75,
+                sunColor: [0.95, 0.52, 0.36], skyColor: [0.10, 0.16, 0.34], horizonColor: [0.48, 0.34, 0.44]
+            }
+        };
+
+        // Build curved multi-segment 3D grass blade base geometry + 95k instances
+        function createGrassSystem() {
+            const positions = [];
+            const uvs = [];
+            const indices = [];
+
+            // Build rows from root (0) to near-tip (BLADE_SEGMENTS - 1)
+            for (let i = 0; i < BLADE_SEGMENTS; i++) {
+                const v = i / BLADE_SEGMENTS;
+                const y = v * BLADE_BASE_HEIGHT;
+                const halfW = BLADE_BASE_WIDTH * 0.5;
+
+                // Left vertex, Right vertex
+                positions.push(-halfW, y, 0);
+                uvs.push(0, v);
+
+                positions.push(halfW, y, 0);
+                uvs.push(1, v);
+            }
+
+            // Sharp tip vertex
+            positions.push(0, BLADE_BASE_HEIGHT, 0);
+            uvs.push(0.5, 1.0);
+
+            const tipIndex = BLADE_SEGMENTS * 2;
+
+            // Connect quads between rows
+            for (let i = 0; i < BLADE_SEGMENTS - 1; i++) {
+                const bl = i * 2;
+                const br = bl + 1;
+                const tl = bl + 2;
+                const tr = bl + 3;
+                indices.push(bl, br, tl);
+                indices.push(br, tr, tl);
+            }
+
+            // Connect top row to sharp tip triangle
+            const lastLeft = (BLADE_SEGMENTS - 1) * 2;
+            const lastRight = lastLeft + 1;
+            indices.push(lastLeft, lastRight, tipIndex);
+
+            const instancedGeo = new THREE.InstancedBufferGeometry();
+            instancedGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            instancedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            instancedGeo.setIndex(indices);
+
+            // Populate per-instance attributes
+            const offsets = new Float32Array(BLADE_COUNT * 3);
+            const scales = new Float32Array(BLADE_COUNT * 2);
+            const rotations = new Float32Array(BLADE_COUNT);
+            const leans = new Float32Array(BLADE_COUNT);
+            const colorMix = new Float32Array(BLADE_COUNT);
+
+            // Deterministic pseudo-random generator for consistent lush distribution
+            let seed = 1337;
+            function rand() {
+                seed = (seed * 16807) % 2147483647;
+                return (seed - 1) / 2147483646;
+            }
+
+            const halfField = FIELD_SIZE * 0.5;
+            for (let i = 0; i < BLADE_COUNT; i++) {
+                // Organic jittered distribution across the field
+                const x = (rand() * 2.0 - 1.0) * halfField;
+                const z = (rand() * 2.0 - 1.0) * halfField;
+                const y = getTerrainHeight(x, z) - 0.03; // Rooted slightly into soil
+
+                offsets[i * 3 + 0] = x;
+                offsets[i * 3 + 1] = y;
+                offsets[i * 3 + 2] = z;
+
+                // Width and height variation (occasional tall meadow stalks)
+                const isTallStalk = rand() > 0.94 ? 1.45 : 1.0;
+                scales[i * 2 + 0] = 0.72 + rand() * 0.65;
+                scales[i * 2 + 1] = (0.55 + rand() * 0.85) * isTallStalk;
+
+                rotations[i] = rand() * Math.PI * 2.0;
+                leans[i] = 0.25 + rand() * 0.85;
+                colorMix[i] = rand();
+            }
+
+            instancedGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
+            instancedGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 2));
+            instancedGeo.setAttribute('aRotation', new THREE.InstancedBufferAttribute(rotations, 1));
+            instancedGeo.setAttribute('aLean', new THREE.InstancedBufferAttribute(leans, 1));
+            instancedGeo.setAttribute('aColorMix', new THREE.InstancedBufferAttribute(colorMix, 1));
+            instancedGeo.instanceCount = BLADE_COUNT;
+
+            grassMaterial = new THREE.ShaderMaterial({
+                vertexShader: grassVertexShader,
+                fragmentShader: grassFragmentShader,
+                uniforms: sharedUniforms,
+                side: THREE.DoubleSide
+            });
+
+            const grassMesh = new THREE.Mesh(instancedGeo, grassMaterial);
+            grassMesh.frustumCulled = false; // Always render regardless of bounding sphere
+            scene.add(grassMesh);
+        }
+
+        // Build rolling hills terrain mesh
+        function createTerrain() {
+            const geo = new THREE.PlaneGeometry(FIELD_SIZE + 8, FIELD_SIZE + 8, 96, 96);
+            geo.rotateX(-Math.PI / 2);
+
+            const pos = geo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i);
+                const z = pos.getZ(i);
+                pos.setY(i, getTerrainHeight(x, z));
+            }
+            geo.computeVertexNormals();
+
+            terrainMaterial = new THREE.ShaderMaterial({
+                vertexShader: terrainVertexShader,
+                fragmentShader: terrainFragmentShader,
+                uniforms: sharedUniforms
+            });
+
+            terrainMesh = new THREE.Mesh(geo, terrainMaterial);
+            scene.add(terrainMesh);
+        }
+
+        // Build procedural atmospheric sky dome
+        function createSkyDome() {
+            const skyGeo = new THREE.SphereGeometry(180, 32, 24);
+            skyMaterial = new THREE.ShaderMaterial({
+                vertexShader: skyVertexShader,
+                fragmentShader: skyFragmentShader,
+                uniforms: sharedUniforms,
+                side: THREE.BackSide,
+                depthWrite: false
+            });
+            const skyMesh = new THREE.Mesh(skyGeo, skyMaterial);
+            scene.add(skyMesh);
+        }
+
+        // Build drifting sunlit pollen particles
+        function createPollenParticles() {
+            const count = 420;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            const seeds = new Float32Array(count);
+
+            for (let i = 0; i < count; i++) {
+                const x = (Math.random() - 0.5) * FIELD_SIZE;
+                const z = (Math.random() - 0.5) * FIELD_SIZE;
+                const y = getTerrainHeight(x, z) + 0.6 + Math.random() * 4.5;
+                positions[i * 3 + 0] = x;
+                positions[i * 3 + 1] = y;
+                positions[i * 3 + 2] = z;
+                seeds[i] = Math.random();
+            }
+
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+
+            pollenMaterial = new THREE.ShaderMaterial({
+                vertexShader: pollenVertexShader,
+                fragmentShader: pollenFragmentShader,
+                uniforms: sharedUniforms,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+
+            const points = new THREE.Points(geo, pollenMaterial);
+            scene.add(points);
+        }
+
+        // =========================================================================
+        // 8. CAMERA, INTERACTION & RAYCAST GRASS PARTING
+        // =========================================================================
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        let isDragging = false;
+        let lastPointerX = 0;
+        let lastPointerY = 0;
+        let lastPinchDist = 0;
+
+        function updateSunVector(elevDeg, azimDeg) {
+            const elev = THREE.MathUtils.degToRad(elevDeg);
+            const azim = THREE.MathUtils.degToRad(azimDeg);
+            sharedUniforms.uSunDir.value.set(
+                Math.cos(elev) * Math.sin(azim),
+                Math.sin(elev),
+                Math.cos(elev) * Math.cos(azim)
+            ).normalize();
+        }
+
+        function updateCameraTransform() {
+            camState.theta += (camState.targetTheta - camState.theta) * 0.1;
+            camState.phi += (camState.targetPhi - camState.phi) * 0.1;
+            camState.radius += (camState.targetRadius - camState.radius) * 0.1;
+
+            const sinPhi = Math.sin(camState.phi);
+            const x = camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta);
+            const y = camState.target.y + camState.radius * Math.cos(camState.phi);
+            const z = camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta);
+
+            // Prevent camera from clipping beneath the rolling hills
+            const groundY = getTerrainHeight(x, z) + 0.65;
+            camera.position.set(x, Math.max(y, groundY), z);
+            camera.lookAt(camState.target);
+        }
+
+        function updateGrassInteractor(clientX, clientY) {
+            if (!terrainMesh) return;
+            pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+            pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointerNDC, camera);
+            const hits = raycaster.intersectObject(terrainMesh);
+            if (hits.length > 0) {
+                sharedUniforms.uInteractorPos.value.lerp(hits[0].point, 0.35);
+                sharedUniforms.uInteractorActive.value = 1.0;
+            }
+        }
+
+        function setupInputListeners(domEl) {
+            // Mouse Orbit & Grass Parting
+            domEl.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                lastPointerX = e.clientX;
+                lastPointerY = e.clientY;
+            });
+
+            window.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                updateGrassInteractor(e.clientX, e.clientY);
+                if (!isDragging) return;
+                const dx = e.clientX - lastPointerX;
+                const dy = e.clientY - lastPointerY;
+                lastPointerX = e.clientX;
+                lastPointerY = e.clientY;
+
+                camState.targetTheta -= dx * 0.0055;
+                camState.targetPhi = THREE.MathUtils.clamp(camState.targetPhi - dy * 0.0045, 0.25, 1.48);
+            });
+
+            domEl.addEventListener('mouseleave', () => {
+                sharedUniforms.uInteractorActive.value = 0.0;
+            });
+
+            // Scroll Zoom
+            domEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camState.targetRadius = THREE.MathUtils.clamp(
+                    camState.targetRadius + e.deltaY * 0.008,
+                    3.2,
+                    24.0
+                );
+            }, { passive: false });
+
+            // Touch Orbit + Pinch Zoom + Grass Parting
+            domEl.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    lastPointerX = e.touches[0].clientX;
+                    lastPointerY = e.touches[0].clientY;
+                    updateGrassInteractor(lastPointerX, lastPointerY);
+                } else if (e.touches.length === 2) {
+                    isDragging = false;
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    lastPinchDist = Math.hypot(dx, dy);
+                }
+            }, { passive: true });
+
+            domEl.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1 && isDragging) {
+                    const x = e.touches[0].clientX;
+                    const y = e.touches[0].clientY;
+                    const dx = x - lastPointerX;
+                    const dy = y - lastPointerY;
+                    lastPointerX = x;
+                    lastPointerY = y;
+
+                    camState.targetTheta -= dx * 0.0065;
+                    camState.targetPhi = THREE.MathUtils.clamp(camState.targetPhi - dy * 0.0055, 0.25, 1.48);
+                    updateGrassInteractor(x, y);
+                } else if (e.touches.length === 2) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.hypot(dx, dy);
+                    const delta = lastPinchDist - dist;
+                    lastPinchDist = dist;
+                    camState.targetRadius = THREE.MathUtils.clamp(camState.targetRadius + delta * 0.03, 3.2, 24.0);
+                }
+            }, { passive: true });
+
+            domEl.addEventListener('touchend', () => {
+                isDragging = false;
+                sharedUniforms.uInteractorActive.value = 0.0;
+            });
+        }
+
+        // =========================================================================
+        // 9. UI CONTROLS & PRESETS
+        // =========================================================================
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.style.opacity = '1';
+            clearTimeout(el._timer);
+            el._timer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+        }
+
+        function setupUI() {
+            const panel = document.getElementById('controls-panel');
+            const toggleBtn = document.getElementById('btn-toggle-hud');
+            const resetCamBtn = document.getElementById('btn-reset-cam');
+
+            // Collapse panel by default on small mobile viewports
+            if (window.innerWidth < 640) {
+                panel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+            }
+
+            toggleBtn.addEventListener('click', () => {
+                const isHidden = panel.classList.contains('pointer-events-none');
+                if (isHidden) {
+                    panel.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
+                } else {
+                    panel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                }
+            });
+
+            resetCamBtn.addEventListener('click', () => {
+                camState.targetTheta = 0.62;
+                camState.targetPhi = 1.34;
+                camState.targetRadius = 10.5;
+                showToast('Camera reset');
+            });
+
+            const ctrlSunElev = document.getElementById('ctrl-sun-elev');
+            const ctrlSunAzim = document.getElementById('ctrl-sun-azim');
+            const ctrlWind = document.getElementById('ctrl-wind');
+            const ctrlWindSpeed = document.getElementById('ctrl-wind-speed');
+            const ctrlSSS = document.getElementById('ctrl-sss');
+            const ctrlDry = document.getElementById('ctrl-dry');
+            const ctrlHeight = document.getElementById('ctrl-height');
+            const ctrlClouds = document.getElementById('ctrl-clouds');
+
+            const syncSun = () => {
+                const elev = parseFloat(ctrlSunElev.value);
+                const azim = parseFloat(ctrlSunAzim.value);
+                document.getElementById('val-sun-elev').textContent = `${elev}°`;
+                document.getElementById('val-sun-azim').textContent = `${azim}°`;
+                updateSunVector(elev, azim);
+            };
+
+            ctrlSunElev.addEventListener('input', syncSun);
+            ctrlSunAzim.addEventListener('input', syncSun);
+
+            ctrlWind.addEventListener('input', () => {
+                const v = parseFloat(ctrlWind.value);
+                sharedUniforms.uWindStrength.value = v;
+                document.getElementById('val-wind').textContent = v.toFixed(2);
+            });
+
+            ctrlWindSpeed.addEventListener('input', () => {
+                const v = parseFloat(ctrlWindSpeed.value);
+                sharedUniforms.uWindSpeed.value = v;
+                document.getElementById('val-wind-speed').textContent = v.toFixed(2);
+            });
+
+            ctrlSSS.addEventListener('input', () => {
+                const v = parseFloat(ctrlSSS.value);
+                sharedUniforms.uSSSStrength.value = v;
+                document.getElementById('val-sss').textContent = v.toFixed(2);
+            });
+
+            ctrlDry.addEventListener('input', () => {
+                const v = parseFloat(ctrlDry.value);
+                sharedUniforms.uDryMix.value = v;
+                document.getElementById('val-dry').textContent = v.toFixed(2);
+            });
+
+            ctrlHeight.addEventListener('input', () => {
+                const v = parseFloat(ctrlHeight.value);
+                sharedUniforms.uHeightScale.value = v;
+                document.getElementById('val-height').textContent = v.toFixed(2);
+            });
+
+            ctrlClouds.addEventListener('input', () => {
+                const v = parseFloat(ctrlClouds.value);
+                sharedUniforms.uCloudStrength.value = v;
+                document.getElementById('val-clouds').textContent = v.toFixed(2);
+            });
+
+            // Preset buttons
+            const presetBtns = document.querySelectorAll('.preset-btn');
+            presetBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const key = btn.getAttribute('data-preset');
+                    const p = PRESETS[key];
+                    if (!p) return;
+
+                    presetBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+
+                    ctrlSunElev.value = p.sunElev;
+                    ctrlSunAzim.value = p.sunAzim;
+                    ctrlWind.value = p.wind;
+                    ctrlWindSpeed.value = p.windSpeed;
+                    ctrlSSS.value = p.sss;
+                    ctrlDry.value = p.dry;
+                    ctrlClouds.value = p.clouds;
+
+                    syncSun();
+                    sharedUniforms.uWindStrength.value = p.wind;
+                    sharedUniforms.uWindSpeed.value = p.windSpeed;
+                    sharedUniforms.uSSSStrength.value = p.sss;
+                    sharedUniforms.uDryMix.value = p.dry;
+                    sharedUniforms.uCloudStrength.value = p.clouds;
+
+                    sharedUniforms.uSunColor.value.setRGB(...p.sunColor);
+                    sharedUniforms.uSkyColor.value.setRGB(...p.skyColor);
+                    sharedUniforms.uHorizonColor.value.setRGB(...p.horizonColor);
+
+                    document.getElementById('val-wind').textContent = p.wind.toFixed(2);
+                    document.getElementById('val-wind-speed').textContent = p.windSpeed.toFixed(2);
+                    document.getElementById('val-sss').textContent = p.sss.toFixed(2);
+                    document.getElementById('val-dry').textContent = p.dry.toFixed(2);
+                    document.getElementById('val-clouds').textContent = p.clouds.toFixed(2);
+
+                    showToast(`Preset: ${btn.textContent.trim()}`);
+                });
+            });
+
+            document.getElementById('stat-blades').textContent = `${BLADE_COUNT.toLocaleString()} blades`;
+        }
+
+        // =========================================================================
+        // 10. MAIN BOOTSTRAP & RENDER LOOP
+        // =========================================================================
+        let frameCount = 0;
+        let lastFpsTime = performance.now();
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(renderer.domElement);
+
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
+
+            clock = new THREE.Clock();
+
+            // Build all custom WebGL shader layers
+            createSkyDome();
+            createTerrain();
+            createGrassSystem();
+            createPollenParticles();
+
+            // Initialize Golden Hour preset sun vector
+            updateSunVector(18, 38);
+            setupInputListeners(renderer.domElement);
+            setupUI();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const elapsed = clock.getElapsedTime();
+            sharedUniforms.uTime.value = elapsed;
+
+            updateCameraTransform();
+            renderer.render(scene, camera);
+
+            // Live FPS counter
+            frameCount++;
+            const now = performance.now();
+            if (now - lastFpsTime >= 500) {
+                const fps = Math.round((frameCount * 1000) / (now - lastFpsTime));
+                document.getElementById('stat-fps').textContent = `${fps} FPS`;
+                frameCount = 0;
+                lastFpsTime = now;
+            }
+        }
+
+        window.onload = function () {
+            try {
+                init();
+                animate();
+            } catch (err) {
+                console.error('WebGL Initialization Error:', err);
+                showToast('WebGL failed to initialize on this device.');
+            }
+        };
+    })();
+    </script>
+</body>
+</html>
