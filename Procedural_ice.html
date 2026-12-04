@@ -1,0 +1,3395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blender → WebGL 2 | Procedural Ice Shader Reverse Engineering</title>
+
+  <!-- Tailwind CSS for responsive, modern UI styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 for WebGL 2 rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Inter & JetBrains Mono fonts for clean typography and technical readouts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Minimal & sleek two-tone glacial UI (White & Light Blue) */
+    :root {
+      color-scheme: dark;
+      --ui-white: #ffffff;
+      --ui-ice: #bae6fd;
+      --ui-accent: #7dd3fc;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #081320;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: var(--ui-white);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Fullscreen WebGL 2 canvas */
+    #webgl-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #webgl-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Ultra-sleek precision hairline sliders (White thumb + Light Blue fill) */
+    input[type="range"].sleek-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        var(--ui-accent) var(--slider-pct, 50%),
+        rgba(255, 255, 255, 0.18) var(--slider-pct, 50%)
+      );
+      outline: none;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    input[type="range"].sleek-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: var(--ui-white);
+      border: 1.5px solid var(--ui-accent);
+      box-shadow: 0 0 10px rgba(125, 211, 252, 0.55);
+      cursor: ew-resize;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="range"].sleek-slider:hover::-webkit-slider-thumb,
+    input[type="range"].sleek-slider:active::-webkit-slider-thumb {
+      transform: scale(1.22);
+      box-shadow: 0 0 14px rgba(186, 230, 253, 0.85);
+    }
+
+    input[type="range"].sleek-slider::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: var(--ui-white);
+      border: 1.5px solid var(--ui-accent);
+      box-shadow: 0 0 10px rgba(125, 211, 252, 0.55);
+      cursor: ew-resize;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    /* Minimal thin scrollbars */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(186, 230, 253, 0.25);
+      border-radius: 999px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(186, 230, 253, 0.5);
+    }
+
+    /* Frosted minimal glacial glass surfaces (White sheen + Light Blue edge) */
+    .glass-panel {
+      background: linear-gradient(
+        165deg,
+        rgba(255, 255, 255, 0.11) 0%,
+        rgba(186, 230, 253, 0.05) 100%
+      ), rgba(8, 22, 38, 0.54);
+      backdrop-filter: blur(22px) saturate(135%);
+      -webkit-backdrop-filter: blur(22px) saturate(135%);
+      border: 1px solid rgba(186, 230, 253, 0.22);
+      box-shadow: 0 12px 36px rgba(4, 12, 24, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* Clean circular swatch for native color input */
+    input[type="color"].sleek-swatch {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 1.5px solid rgba(255, 255, 255, 0.65);
+      border-radius: 999px;
+      background: transparent;
+      cursor: pointer;
+      overflow: hidden;
+      box-shadow: 0 0 10px rgba(125, 211, 252, 0.3);
+    }
+
+    input[type="color"].sleek-swatch::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    input[type="color"].sleek-swatch::-webkit-color-swatch {
+      border: none;
+      border-radius: 999px;
+    }
+
+    /* Glacial crystalline loading screen animations */
+    #ice-loader {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(125, 211, 252, 0.14) 0%, rgba(10, 26, 44, 0.88) 58%, rgba(6, 15, 26, 0.97) 100%);
+      backdrop-filter: blur(26px) saturate(140%);
+      -webkit-backdrop-filter: blur(26px) saturate(140%);
+      transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.95s ease;
+    }
+
+    #ice-loader.is-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* Smooth scene fade-in as the loader clears */
+    #scene-reveal {
+      opacity: 0;
+      transform: scale(1.015);
+      filter: blur(8px) brightness(0.86);
+      transition: opacity 1.15s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 1.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform, filter;
+    }
+
+    #scene-reveal.is-visible {
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0px) brightness(1);
+    }
+
+    @keyframes crystalSpinSlow {
+      0% { transform: rotate(0deg) scale(0.96); }
+      50% { transform: rotate(180deg) scale(1.03); }
+      100% { transform: rotate(360deg) scale(0.96); }
+    }
+
+    @keyframes crystalPulse {
+      0%, 100% { opacity: 0.45; transform: scale(0.94); }
+      50% { opacity: 0.95; transform: scale(1.06); }
+    }
+
+    .crystal-orbit {
+      transform-origin: center;
+      animation: crystalSpinSlow 9s linear infinite;
+    }
+
+    .crystal-core-pulse {
+      transform-origin: center;
+      animation: crystalPulse 2.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="relative select-none">
+
+  <!-- ====================================================================== -->
+  <!-- GLACIAL CRYSTALLINE LOADING OVERLAY                                    -->
+  <!-- ====================================================================== -->
+  <div id="ice-loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center px-6" role="status" aria-live="polite">
+    <div class="relative flex flex-col items-center gap-5 max-w-xs w-full text-center">
+      <!-- Hexagonal Ice Crystal & Refractive Ring Emblem -->
+      <div class="relative w-24 h-24 flex items-center justify-center">
+        <div class="absolute inset-1 rounded-full bg-sky-300/15 blur-xl crystal-core-pulse"></div>
+        <svg class="w-24 h-24 text-sky-200 drop-shadow-[0_0_16px_rgba(125,211,252,0.45)]" viewBox="0 0 100 100" fill="none">
+          <!-- Outer segmented frost ring -->
+          <g class="crystal-orbit">
+            <circle cx="50" cy="50" r="42" stroke="rgba(186,230,253,0.22)" stroke-width="1" stroke-dasharray="6 8" />
+            <circle cx="50" cy="8" r="2.2" fill="#ffffff" />
+            <circle cx="50" cy="92" r="2.2" fill="#7dd3fc" />
+          </g>
+          <!-- Six-fold glacial crystal lattice -->
+          <g stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" class="crystal-core-pulse">
+            <polygon points="50,16 79,33 79,67 50,84 21,67 21,33" stroke="rgba(255,255,255,0.65)" />
+            <line x1="50" y1="16" x2="50" y2="84" stroke="rgba(125,211,252,0.55)" />
+            <line x1="21" y1="33" x2="79" y2="67" stroke="rgba(125,211,252,0.55)" />
+            <line x1="79" y1="33" x2="21" y2="67" stroke="rgba(125,211,252,0.55)" />
+            <polygon points="50,31 66,40.5 66,59.5 50,69 34,59.5 34,40.5" fill="rgba(186,230,253,0.12)" stroke="#ffffff" />
+          </g>
+        </svg>
+      </div>
+
+      <!-- Minimal Glacial Status & Hairline Progress Bar -->
+      <div class="w-full space-y-2.5">
+        <div class="flex items-center justify-between text-[10px] font-mono-tech uppercase tracking-[0.18em] text-sky-200/85">
+          <span id="loader-status-label">Crystallizing</span>
+          <span id="loader-percent" class="text-white">0%</span>
+        </div>
+        <div class="w-full h-[2px] rounded-full bg-white/15 overflow-hidden">
+          <div id="loader-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-sky-300 via-sky-100 to-white shadow-[0_0_10px_#7dd3fc] transition-[width] duration-150 ease-out"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- SCENE REVEAL WRAPPER (SMOOTH FADE-IN FROM LOADING TO SCENE)          -->
+  <!-- ====================================================================== -->
+  <div id="scene-reveal" class="relative w-full h-full">
+
+  <!-- ====================================================================== -->
+  <!-- 3D WEBGL 2 VIEWPORT CANVAS                                             -->
+  <!-- ====================================================================== -->
+  <canvas id="webgl-canvas" aria-label="Interactive 3D Procedural Ice Shader Viewport"></canvas>
+
+  <!-- ====================================================================== -->
+  <!-- WEBGL ERROR / STATUS MESSAGE BOX (Never uses alert/confirm)            -->
+  <!-- ====================================================================== -->
+  <div id="status-toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden max-w-md w-[90%] rounded-full glass-panel px-5 py-2.5 text-xs text-white border border-sky-200/40">
+    <div class="flex items-center gap-2.5">
+      <span class="w-1.5 h-1.5 rounded-full bg-sky-300 shrink-0"></span>
+      <p id="status-toast-text" class="leading-relaxed text-white/90"></p>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MINIMAL FLOATING TOP-RIGHT ACTION PILL (WHITE & LIGHT BLUE)            -->
+  <!-- ====================================================================== -->
+  <header class="fixed top-4 right-4 z-30 pointer-events-none">
+    <nav class="pointer-events-auto glass-panel rounded-full p-1 flex items-center gap-0.5" aria-label="Shader Controls">
+      <button id="btn-toggle-research" type="button" class="rounded-full px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-white/85 hover:text-white hover:bg-white/10 active:scale-[0.98] transition flex items-center gap-1.5 min-h-[34px]">
+        <svg class="w-3.5 h-3.5 text-sky-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 16v-4M12 8h.01"></path>
+        </svg>
+        <span>Nodes</span>
+      </button>
+
+      <span class="w-px h-4 bg-white/15" aria-hidden="true"></span>
+
+      <button id="btn-toggle-controls" type="button" class="rounded-full px-3.5 py-1.5 text-[11px] font-medium tracking-wide bg-sky-300/20 text-white border border-sky-200/35 hover:bg-sky-300/30 active:scale-[0.98] transition flex items-center gap-1.5 min-h-[34px]">
+        <svg class="w-3.5 h-3.5 text-sky-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <circle cx="9" cy="7" r="2" fill="currentColor"></circle>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+          <circle cx="15" cy="17" r="2" fill="currentColor"></circle>
+        </svg>
+        <span>Parameters</span>
+      </button>
+
+      <span class="w-px h-4 bg-white/15" aria-hidden="true"></span>
+
+      <button id="btn-reset-all" type="button" title="Reset camera and restore defaults" class="rounded-full p-2 text-white/80 hover:text-sky-200 hover:bg-white/10 active:scale-[0.98] transition flex items-center justify-center min-h-[34px] min-w-[34px]" aria-label="Reset">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ====================================================================== -->
+  <!-- RIGHT MINIMAL PARAMETER DRAWER (WHITE & LIGHT BLUE)                    -->
+  <!-- ====================================================================== -->
+  <aside id="controls-panel" class="fixed top-[68px] bottom-4 right-4 z-30 w-[calc(100vw-32px)] sm:w-[296px] glass-panel rounded-2xl flex flex-col overflow-hidden transition-all duration-300">
+    <!-- Panel Header -->
+    <div class="px-4 py-3 border-b border-white/15 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_#7dd3fc]"></span>
+        <h2 class="text-[11px] font-semibold uppercase tracking-[0.14em] text-white">Parameters</h2>
+      </div>
+      <button id="btn-close-controls" type="button" class="p-1.5 rounded-full hover:bg-white/10 text-white/70 hover:text-white transition" aria-label="Close Controls">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M18 6L6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Hairline-Divided Parameter Groups -->
+    <div class="px-4 py-3 divide-y divide-white/10 overflow-y-auto custom-scroll flex-1 text-[11px]">
+
+      <!-- NODE: Noise Texture #1 -->
+      <section class="pb-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-200">Noise #1 · Macro</span>
+          <span class="text-[10px] font-mono-tech text-white/45">3D</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uNoise1Scale" class="text-white/80">Scale</label>
+            <span id="val-uNoise1Scale" class="font-mono-tech text-sky-200">0.950</span>
+          </div>
+          <input id="uNoise1Scale" type="range" class="sleek-slider" min="0.5" max="12.0" step="0.05" value="0.95" />
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uNoise1Detail" class="text-white/80">Detail</label>
+            <span id="val-uNoise1Detail" class="font-mono-tech text-sky-200">15.000</span>
+          </div>
+          <input id="uNoise1Detail" type="range" class="sleek-slider" min="1.0" max="15.0" step="0.1" value="15.0" />
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uNoise1Roughness" class="text-white/80">Roughness</label>
+            <span id="val-uNoise1Roughness" class="font-mono-tech text-sky-200">0.500</span>
+          </div>
+          <input id="uNoise1Roughness" type="range" class="sleek-slider" min="0.0" max="1.0" step="0.01" value="0.5" />
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uNoise1Distortion" class="text-white/80">Distortion</label>
+            <span id="val-uNoise1Distortion" class="font-mono-tech text-sky-200">0.000</span>
+          </div>
+          <input id="uNoise1Distortion" type="range" class="sleek-slider" min="0.0" max="3.0" step="0.02" value="0.0" />
+        </div>
+      </section>
+
+      <!-- NODE: ColorRamp #1 (Roughness) -->
+      <section class="py-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-200">Ramp #1 · Roughness</span>
+          <span class="text-[10px] font-mono-tech text-white/45">Linear</span>
+        </div>
+
+        <div id="ramp1-preview" class="h-1.5 w-full rounded-full border border-white/20"></div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uRamp1Pos0" class="text-white/80">Stop 0</label>
+              <span id="val-uRamp1Pos0" class="font-mono-tech text-sky-200">0.416</span>
+            </div>
+            <input id="uRamp1Pos0" type="range" class="sleek-slider" min="0.05" max="0.75" step="0.002" value="0.416" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uRamp1Pos1" class="text-white/80">Stop 1</label>
+              <span id="val-uRamp1Pos1" class="font-mono-tech text-sky-200">0.760</span>
+            </div>
+            <input id="uRamp1Pos1" type="range" class="sleek-slider" min="0.25" max="0.98" step="0.002" value="0.760" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uRamp1Val0" class="text-white/80">Clear</label>
+              <span id="val-uRamp1Val0" class="font-mono-tech text-sky-200">0.05</span>
+            </div>
+            <input id="uRamp1Val0" type="range" class="sleek-slider" min="0.01" max="0.50" step="0.01" value="0.05" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uRamp1Val1" class="text-white/80">Frost</label>
+              <span id="val-uRamp1Val1" class="font-mono-tech text-sky-200">0.88</span>
+            </div>
+            <input id="uRamp1Val1" type="range" class="sleek-slider" min="0.20" max="1.00" step="0.01" value="0.88" />
+          </div>
+        </div>
+      </section>
+
+      <!-- NODE: ColorRamp #2 & Bump #1 -->
+      <section class="py-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-200">Bump #1 · Relief</span>
+          <span class="text-[10px] font-mono-tech text-white/45">Ramp #2</span>
+        </div>
+
+        <div id="ramp2-preview" class="h-1.5 w-full rounded-full border border-white/20"></div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uRamp2Pos0" class="text-white/80">Stop 0</label>
+              <span id="val-uRamp2Pos0" class="font-mono-tech text-sky-200">0.260</span>
+            </div>
+            <input id="uRamp2Pos0" type="range" class="sleek-slider" min="0.00" max="0.70" step="0.002" value="0.260" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uRamp2Pos1" class="text-white/80">Stop 1</label>
+              <span id="val-uRamp2Pos1" class="font-mono-tech text-sky-200">0.768</span>
+            </div>
+            <input id="uRamp2Pos1" type="range" class="sleek-slider" min="0.30" max="0.98" step="0.002" value="0.768" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uBump1Strength" class="text-white/80">Strength</label>
+              <span id="val-uBump1Strength" class="font-mono-tech text-sky-200">0.200</span>
+            </div>
+            <input id="uBump1Strength" type="range" class="sleek-slider" min="0.0" max="1.0" step="0.005" value="0.200" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uBump1Distance" class="text-white/80">Distance</label>
+              <span id="val-uBump1Distance" class="font-mono-tech text-sky-200">1.000</span>
+            </div>
+            <input id="uBump1Distance" type="range" class="sleek-slider" min="0.0" max="2.5" step="0.05" value="1.000" />
+          </div>
+        </div>
+      </section>
+
+      <!-- NODE: Noise #2 & Bump #2 -->
+      <section class="py-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-200">Bump #2 · Micro</span>
+          <span class="text-[10px] font-mono-tech text-white/45">Noise #2</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uNoise2Scale" class="text-white/80">Scale</label>
+              <span id="val-uNoise2Scale" class="font-mono-tech text-sky-200">4.000</span>
+            </div>
+            <input id="uNoise2Scale" type="range" class="sleek-slider" min="0.5" max="16.0" step="0.05" value="4.000" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uNoise2Roughness" class="text-white/80">Roughness</label>
+              <span id="val-uNoise2Roughness" class="font-mono-tech text-sky-200">0.800</span>
+            </div>
+            <input id="uNoise2Roughness" type="range" class="sleek-slider" min="0.0" max="1.0" step="0.01" value="0.800" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uBump2Strength" class="text-white/80">Strength</label>
+              <span id="val-uBump2Strength" class="font-mono-tech text-sky-200">0.060</span>
+            </div>
+            <input id="uBump2Strength" type="range" class="sleek-slider" min="0.0" max="0.5" step="0.005" value="0.060" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uBump2Distance" class="text-white/80">Distance</label>
+              <span id="val-uBump2Distance" class="font-mono-tech text-sky-200">1.000</span>
+            </div>
+            <input id="uBump2Distance" type="range" class="sleek-slider" min="0.0" max="2.5" step="0.05" value="1.000" />
+          </div>
+        </div>
+      </section>
+
+      <!-- NODE: Principled BSDF -->
+      <section class="pt-4 pb-1 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-200">Principled BSDF</span>
+          <span class="text-[10px] font-mono-tech text-white/45">Ice</span>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <label for="uBaseColor" class="text-white/80">Tint</label>
+          <div class="flex items-center gap-2.5">
+            <span id="val-uBaseColor" class="font-mono-tech text-[10px] text-sky-200">#d9e9f7</span>
+            <input id="uBaseColor" type="color" value="#d9e9f7" class="sleek-swatch" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uIOR" class="text-white/80">IOR</label>
+            <span id="val-uIOR" class="font-mono-tech text-sky-200">1.310</span>
+          </div>
+          <input id="uIOR" type="range" class="sleek-slider" min="1.00" max="2.00" step="0.005" value="1.310" />
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uTransmission" class="text-white/80">Transmission</label>
+            <span id="val-uTransmission" class="font-mono-tech text-sky-200">1.000</span>
+          </div>
+          <input id="uTransmission" type="range" class="sleek-slider" min="0.0" max="1.0" step="0.01" value="1.000" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uSpecular" class="text-white/80">Specular</label>
+              <span id="val-uSpecular" class="font-mono-tech text-sky-200">0.500</span>
+            </div>
+            <input id="uSpecular" type="range" class="sleek-slider" min="0.0" max="1.0" step="0.01" value="0.500" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="uTransRoughness" class="text-white/80">Trans. R</label>
+              <span id="val-uTransRoughness" class="font-mono-tech text-sky-200">0.000</span>
+            </div>
+            <input id="uTransRoughness" type="range" class="sleek-slider" min="0.0" max="1.0" step="0.01" value="0.000" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ATMOSPHERE: FogExp2 -->
+      <section class="pt-4 pb-1 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-200">Atmosphere · Fog</span>
+          <span class="text-[10px] font-mono-tech text-white/45">FogExp2</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label for="uFogDensity" class="text-white/80">Fog Density</label>
+            <span id="val-uFogDensity" class="font-mono-tech text-sky-200">0.015</span>
+          </div>
+          <input id="uFogDensity" type="range" class="sleek-slider" min="0.0" max="0.05" step="0.001" value="0.015" />
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ====================================================================== -->
+  <!-- MINIMAL RESEARCH & NODE ARCHITECTURE MODAL (WHITE & LIGHT BLUE)        -->
+  <!-- ====================================================================== -->
+  <div id="research-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-md">
+    <div class="glass-panel w-full max-w-4xl max-h-[88vh] rounded-2xl flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-white/15 flex items-center justify-between gap-4 shrink-0">
+        <div>
+          <h2 class="text-sm sm:text-base font-medium tracking-tight text-white">Procedural Ice Shader · Node Architecture</h2>
+          <p class="text-[11px] text-sky-200/75 mt-0.5">Blender Shader Graph → Three.js / WebGL 2 / GLSL ES 3.00</p>
+        </div>
+        <button id="btn-close-research" type="button" class="p-2 rounded-full hover:bg-white/10 text-white/75 hover:text-white transition" aria-label="Close Research Panel">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Minimal Pill Tab Navigation -->
+      <div class="px-5 py-2.5 border-b border-white/10 flex items-center gap-1.5 overflow-x-auto custom-scroll shrink-0">
+        <button data-tab="tab-analysis" class="research-tab rounded-full px-3.5 py-1.5 text-[11px] font-medium whitespace-nowrap bg-sky-300/20 text-white border border-sky-200/40 transition">1. Overview</button>
+        <button data-tab="tab-nodes" class="research-tab rounded-full px-3.5 py-1.5 text-[11px] font-medium whitespace-nowrap text-white/70 hover:text-white hover:bg-white/10 border border-transparent transition">2. Nodes</button>
+        <button data-tab="tab-graph" class="research-tab rounded-full px-3.5 py-1.5 text-[11px] font-medium whitespace-nowrap text-white/70 hover:text-white hover:bg-white/10 border border-transparent transition">3. Node Graph</button>
+        <button data-tab="tab-translation" class="research-tab rounded-full px-3.5 py-1.5 text-[11px] font-medium whitespace-nowrap text-white/70 hover:text-white hover:bg-white/10 border border-transparent transition">4. GLSL Mapping</button>
+        <button data-tab="tab-math" class="research-tab rounded-full px-3.5 py-1.5 text-[11px] font-medium whitespace-nowrap text-white/70 hover:text-white hover:bg-white/10 border border-transparent transition">5. Optics &amp; Math</button>
+      </div>
+
+      <!-- Scrollable Research Content -->
+      <div class="p-5 overflow-y-auto custom-scroll flex-1 space-y-6 text-xs leading-relaxed text-white/85 select-text">
+
+        <!-- TAB 1: IMAGE ANALYSIS & VISUAL DECOMPOSITION -->
+        <div id="tab-analysis" class="research-pane space-y-5">
+          <div>
+            <h3 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-sky-200 mb-2">System Overview</h3>
+            <p class="text-white/80 mb-4">
+              The procedural <strong class="text-white">frosted ice shader</strong> implements Blender's Principled BSDF node network in real-time WebGL 2 across both the centerpiece sphere and the continuous glacial ice floor, surrounded by a polar twilight atmosphere and drifting micro-snowflakes.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-1">
+                <div class="font-medium text-white">1. Unified Geometry &amp; Form</div>
+                <p class="text-white/70">Smooth high-resolution sphere resting on a seamless ice-slab floor plane. Both meshes share the exact same 3D Object-space shader so relief and frost align continuously.</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-1">
+                <div class="font-medium text-white">2. Glacial Tonal Range</div>
+                <p class="text-white/70">Deep arctic blue-slate in clear transmissive pockets (<span class="font-mono-tech text-sky-200">#153048–#3a5b78</span>) transitioning smoothly into frosty white-blue clouds (<span class="font-mono-tech text-sky-200">#a8c8e2–#ddebf7</span>).</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-1">
+                <div class="font-medium text-white">3. Transmission &amp; IOR 1.31</div>
+                <p class="text-white/70">Full dielectric transmission (<span class="font-mono-tech text-sky-200">Transmission = 1.0</span>) at water-ice refractive index (<span class="font-mono-tech text-sky-200">IOR = 1.310</span>) with two-interface refraction.</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-1">
+                <div class="font-medium text-white">4. Spatially Varying Roughness</div>
+                <p class="text-white/70">3D fractal Perlin noise passed through a linear ColorRamp switches seamlessly between glossy wet-ice pockets and diffused frosted patches.</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-1">
+                <div class="font-medium text-white">5. Chained Multi-Scale Bump</div>
+                <p class="text-white/70">Broad contoured undulations (<span class="font-mono-tech text-sky-200">Strength 0.200</span>) layered beneath high-frequency crystalline micro-ripples (<span class="font-mono-tech text-sky-200">Strength 0.060</span>).</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-1">
+                <div class="font-medium text-white">6. Arctic Air &amp; Micro-Snowflakes</div>
+                <p class="text-white/70">Polar cirrus clouds, 22° ice halo, katabatic ground mist, and 2,400 tumbling hexagonal platelets and 6-arm micro-dendrites plus 5,800 sky-to-ground falling snowflakes.</p>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-sky-200 mb-2">Pipeline Decomposition</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3">
+                <div class="font-medium text-sky-200 mb-1">Geometry</div>
+                <p class="text-white/70">Unit sphere (<span class="font-mono-tech text-white">96×64</span>), expanded ice floor, sculpted 3D glacial icebergs &amp; pressure shards, sky dome, mist strata, and dual snowfields.</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3">
+                <div class="font-medium text-sky-200 mb-1">Unified Ice Shader</div>
+                <p class="text-white/70">Dual 3D Perlin fBm fields, two ColorRamps, analytical chained Bump, Fresnel, GGX specular, and frosted scattering.</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3">
+                <div class="font-medium text-sky-200 mb-1">Atmosphere</div>
+                <p class="text-white/70">Four-layer glaciated peaks, polar storm sky, 22° halo, Mie aerial haze, and low spindrift mist.</p>
+              </div>
+              <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3">
+                <div class="font-medium text-sky-200 mb-1">Tone Mapping</div>
+                <p class="text-white/70">Planar ice-slab parallax, sphere floor reflections, contact AO, caustics, and Filmic/ACES sRGB output.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: BLENDER NODE ARCHITECTURE -->
+        <div id="tab-nodes" class="research-pane hidden space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-300/15 border border-sky-200/35 px-3 py-1 text-white font-medium">✓ Verified Original Node Graph</span>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/20 px-3 py-1 text-sky-200 font-medium">≈ Inferred Studio &amp; Arctic Lighting</span>
+          </div>
+
+          <div class="divide-y divide-white/10 rounded-xl bg-white/[0.03] border border-white/12">
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">1. Texture Coordinate</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ Verified</span>
+              </div>
+              <p class="text-white/70">Supplies seamless 3D local-space coordinates without UV polar distortion. <span class="font-mono-tech text-sky-200">Object</span> feeds both Noise Texture #1 and Noise Texture #2.</p>
+            </div>
+
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">2. Noise Texture #1 (Macro Frost &amp; Relief)</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ Verified · Scale 0.950</span>
+              </div>
+              <p class="text-white/70"><span class="font-mono-tech text-sky-200">3D · Scale=0.950, Detail=15.000, Roughness=0.500, Distortion=0.000</span>. Branches <span class="font-mono-tech text-white">Fac</span> to ColorRamp #1 and ColorRamp #2.</p>
+            </div>
+
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">3. ColorRamp #1 (Surface Roughness)</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ Pos 0: 0.416 · ≈ Pos 1: 0.760</span>
+              </div>
+              <p class="text-white/70">RGB Linear ramp driving <span class="font-mono-tech text-sky-200">Principled BSDF.Roughness</span> from <span class="font-mono-tech text-white">0.05</span> (clear wet ice) to <span class="font-mono-tech text-white">0.88</span> (frosted clouds).</p>
+            </div>
+
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">4. ColorRamp #2 (Primary Bump Height)</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ Pos 1: 0.768 · ≈ Pos 0: 0.260</span>
+              </div>
+              <p class="text-white/70">RGB Linear ramp driving <span class="font-mono-tech text-sky-200">Bump #1.Height</span> to sharpen macro ice relief contours.</p>
+            </div>
+
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">5. Noise Texture #2 (Micro Crystalline Detail)</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ Verified</span>
+              </div>
+              <p class="text-white/70"><span class="font-mono-tech text-sky-200">3D · Scale=4.000, Detail=15.000, Roughness=0.800, Distortion=0.000</span> feeding <span class="font-mono-tech text-white">Bump #2.Height</span>.</p>
+            </div>
+
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">6. Bump #1 &amp; Bump #2 (Chained Normals)</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ Verified</span>
+              </div>
+              <p class="text-white/70"><span class="font-mono-tech text-sky-200">Bump #1 (Strength 0.200, Dist 1.000)</span> chains directly into <span class="font-mono-tech text-sky-200">Bump #2 (Strength 0.060, Dist 1.000)</span> → <span class="font-mono-tech text-white">Principled BSDF.Normal</span>.</p>
+            </div>
+
+            <div class="p-3.5 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium text-white">7. Principled BSDF &amp; Material Output</span>
+                <span class="text-sky-200 font-mono-tech text-[11px]">✓ IOR 1.310 · Trans 1.000</span>
+              </div>
+              <p class="text-white/70"><span class="font-mono-tech text-sky-200">Metallic=0.0, Specular=0.5, IOR=1.31, Transmission=1.0, Trans. Rough=0.0</span> with pale glacial tint (<span class="font-mono-tech text-white">#d9e9f7</span>).</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: MINIMAL TWO-TONE SVG BLENDER NODE GRAPH -->
+        <div id="tab-graph" class="research-pane hidden space-y-3">
+          <p class="text-white/75">
+            Clean two-tone schematic of the Blender Shader Editor graph translated 1:1 into GLSL ES 3.00.
+          </p>
+          <div class="rounded-xl bg-white/[0.03] border border-white/12 p-3 overflow-x-auto custom-scroll">
+            <svg viewBox="0 0 980 430" class="w-full min-w-[760px] h-auto" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                  <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(186,230,253,0.06)" stroke-width="1"/>
+                </pattern>
+              </defs>
+              <rect width="980" height="430" fill="url(#grid)" rx="12" />
+
+              <!-- WIRES (White & Light Blue only) -->
+              <path d="M 148 330 C 178 330, 162 248, 192 248" fill="none" stroke="#7dd3fc" stroke-width="1.8" />
+              <path d="M 148 330 C 235 330, 265 370, 355 370" fill="none" stroke="#7dd3fc" stroke-width="1.8" />
+              <path d="M 326 205 C 352 205, 344 128, 372 128" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.8" />
+              <path d="M 326 205 C 352 205, 344 268, 372 268" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.8" />
+              <path d="M 526 218 C 546 218, 542 262, 562 262" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.8" />
+              <path d="M 672 202 C 690 202, 686 286, 704 286" fill="none" stroke="#bae6fd" stroke-width="2" />
+              <path d="M 489 345 C 585 345, 650 264, 704 264" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.8" />
+              <path d="M 804 202 C 824 202, 822 332, 842 332" fill="none" stroke="#bae6fd" stroke-width="2" />
+              <path d="M 526 78 C 680 78, 725 148, 842 148" fill="none" stroke="#7dd3fc" stroke-width="2" />
+
+              <!-- NODE 1: Texture Coordinate -->
+              <g transform="translate(18, 260)">
+                <rect width="130" height="120" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="130" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">Texture Coord</text>
+                <text x="16" y="46" fill="rgba(255,255,255,0.5)" font-size="9.5">Generated</text>
+                <text x="16" y="60" fill="rgba(255,255,255,0.5)" font-size="9.5">Normal / UV</text>
+                <text x="82" y="74" fill="#ffffff" font-size="10" font-weight="600">Object</text>
+                <circle cx="130" cy="70" r="4" fill="#7dd3fc"/>
+                <text x="16" y="96" fill="#bae6fd" font-size="9">Local 3D (vObjPos)</text>
+              </g>
+
+              <!-- NODE 2: Noise Texture #1 -->
+              <g transform="translate(192, 164)">
+                <rect width="134" height="126" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="134" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">Noise Texture #1</text>
+                <text x="100" y="44" fill="#ffffff" font-size="10">Fac</text>
+                <circle cx="134" cy="41" r="4" fill="#ffffff"/>
+                <text x="12" y="64" fill="#bae6fd" font-size="9.5">3D · Scale: 0.950</text>
+                <text x="12" y="80" fill="rgba(255,255,255,0.72)" font-size="9.5">Detail: 15.000</text>
+                <text x="12" y="96" fill="rgba(255,255,255,0.72)" font-size="9.5">Roughness: 0.500</text>
+                <text x="12" y="112" fill="rgba(255,255,255,0.55)" font-size="9.5">Distortion: 0.000</text>
+                <circle cx="0" cy="84" r="4" fill="#7dd3fc"/>
+              </g>
+
+              <!-- NODE 3: ColorRamp #1 -->
+              <g transform="translate(372, 42)">
+                <rect width="154" height="108" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="154" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">ColorRamp #1</text>
+                <text x="112" y="40" fill="#ffffff" font-size="10">Color</text>
+                <circle cx="154" cy="36" r="4" fill="#7dd3fc"/>
+                <linearGradient id="svgRamp1" x1="0" x2="1" y1="0" y2="0">
+                  <stop offset="41.6%" stop-color="rgba(125,211,252,0.25)"/>
+                  <stop offset="76%" stop-color="#ffffff"/>
+                </linearGradient>
+                <rect x="12" y="54" width="130" height="10" rx="5" fill="url(#svgRamp1)" stroke="rgba(255,255,255,0.35)"/>
+                <text x="12" y="82" fill="#bae6fd" font-size="9.5">Linear · Pos 0: 0.416</text>
+                <text x="12" y="96" fill="rgba(255,255,255,0.6)" font-size="9">Fac ← Noise #1</text>
+                <circle cx="0" cy="86" r="4" fill="#ffffff"/>
+              </g>
+
+              <!-- NODE 4: ColorRamp #2 -->
+              <g transform="translate(372, 182)">
+                <rect width="154" height="108" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="154" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">ColorRamp #2</text>
+                <text x="112" y="40" fill="#ffffff" font-size="10">Color</text>
+                <circle cx="154" cy="36" r="4" fill="#ffffff"/>
+                <linearGradient id="svgRamp2" x1="0" x2="1" y1="0" y2="0">
+                  <stop offset="26%" stop-color="rgba(255,255,255,0.08)"/>
+                  <stop offset="76.8%" stop-color="#ffffff"/>
+                </linearGradient>
+                <rect x="12" y="54" width="130" height="10" rx="5" fill="url(#svgRamp2)" stroke="rgba(255,255,255,0.35)"/>
+                <text x="12" y="82" fill="#bae6fd" font-size="9.5">Linear · Pos 1: 0.768</text>
+                <text x="12" y="96" fill="rgba(255,255,255,0.6)" font-size="9">Fac ← Noise #1</text>
+                <circle cx="0" cy="86" r="4" fill="#ffffff"/>
+              </g>
+
+              <!-- NODE 5: Noise Texture #2 -->
+              <g transform="translate(355, 312)">
+                <rect width="134" height="104" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="134" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">Noise Texture #2</text>
+                <text x="100" y="38" fill="#ffffff" font-size="10">Fac</text>
+                <circle cx="134" cy="33" r="4" fill="#ffffff"/>
+                <text x="12" y="56" fill="rgba(255,255,255,0.72)" font-size="9.5">3D · Scale: 4.000</text>
+                <text x="12" y="72" fill="rgba(255,255,255,0.72)" font-size="9.5">Detail: 15.000</text>
+                <text x="12" y="88" fill="#bae6fd" font-size="9.5">Roughness: 0.800</text>
+                <circle cx="0" cy="58" r="4" fill="#7dd3fc"/>
+              </g>
+
+              <!-- NODE 6: Bump #1 -->
+              <g transform="translate(562, 168)">
+                <rect width="110" height="128" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="110" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">Bump #1</text>
+                <text x="64" y="38" fill="#ffffff" font-size="9.5">Normal</text>
+                <circle cx="110" cy="34" r="4" fill="#bae6fd"/>
+                <text x="10" y="58" fill="#bae6fd" font-size="9.5">Strength: 0.200</text>
+                <text x="10" y="74" fill="rgba(255,255,255,0.72)" font-size="9.5">Distance: 1.000</text>
+                <text x="10" y="97" fill="#ffffff" font-size="9.5">Height</text>
+                <circle cx="0" cy="94" r="4" fill="#ffffff"/>
+                <text x="10" y="114" fill="rgba(255,255,255,0.5)" font-size="9">Normal (Geo)</text>
+              </g>
+
+              <!-- NODE 7: Bump #2 -->
+              <g transform="translate(704, 168)">
+                <rect width="100" height="134" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(186,230,253,0.35)" stroke-width="1"/>
+                <rect width="100" height="24" rx="10" fill="rgba(125,211,252,0.22)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">Bump #2</text>
+                <text x="56" y="38" fill="#ffffff" font-size="9.5">Normal</text>
+                <circle cx="100" cy="34" r="4" fill="#bae6fd"/>
+                <text x="10" y="58" fill="#bae6fd" font-size="9.5">Strength: 0.060</text>
+                <text x="10" y="74" fill="rgba(255,255,255,0.72)" font-size="9.5">Distance: 1.000</text>
+                <text x="10" y="99" fill="#ffffff" font-size="9.5">Height</text>
+                <circle cx="0" cy="96" r="4" fill="#ffffff"/>
+                <text x="10" y="121" fill="#bae6fd" font-size="9.5">Normal</text>
+                <circle cx="0" cy="118" r="4" fill="#bae6fd"/>
+              </g>
+
+              <!-- NODE 8: Principled BSDF -->
+              <g transform="translate(842, 62)">
+                <rect width="124" height="296" rx="10" fill="rgba(255,255,255,0.08)" stroke="#7dd3fc" stroke-width="1.2"/>
+                <rect width="124" height="24" rx="10" fill="rgba(125,211,252,0.32)"/>
+                <text x="10" y="16" fill="#ffffff" font-size="10" font-weight="600">Principled BSDF</text>
+                <text x="12" y="46" fill="rgba(255,255,255,0.7)" font-size="9">Base Color (Ice)</text>
+                <text x="12" y="64" fill="rgba(255,255,255,0.55)" font-size="9">Metallic: 0.000</text>
+                <text x="12" y="80" fill="rgba(255,255,255,0.75)" font-size="9">Specular: 0.500</text>
+                <text x="12" y="90" fill="#7dd3fc" font-size="9.5" font-weight="600">Roughness</text>
+                <circle cx="0" cy="86" r="4" fill="#7dd3fc"/>
+                <text x="12" y="114" fill="rgba(255,255,255,0.55)" font-size="9">Clearcoat: 0.000</text>
+                <text x="12" y="136" fill="#ffffff" font-size="9.5" font-weight="600">IOR: 1.310</text>
+                <text x="12" y="156" fill="#ffffff" font-size="9.5" font-weight="600">Transmission: 1.00</text>
+                <text x="12" y="176" fill="rgba(255,255,255,0.55)" font-size="9">Trans. Rough: 0.00</text>
+                <text x="12" y="196" fill="rgba(255,255,255,0.55)" font-size="9">Emission: 0.000</text>
+                <text x="12" y="216" fill="rgba(255,255,255,0.55)" font-size="9">Alpha: 1.000</text>
+                <text x="12" y="274" fill="#bae6fd" font-size="9.5" font-weight="600">Normal</text>
+                <circle cx="0" cy="270" r="4" fill="#bae6fd"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- TAB 4: BLENDER TO GLSL TRANSLATION TABLE -->
+        <div id="tab-translation" class="research-pane hidden space-y-3">
+          <h3 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-sky-200">Blender → GLSL ES 3.00 Correspondence</h3>
+          <div class="overflow-x-auto rounded-xl border border-white/12">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-white/[0.06] text-white">
+                <tr>
+                  <th class="p-3 border-b border-white/12 font-medium">Blender Node</th>
+                  <th class="p-3 border-b border-white/12 font-medium">GLSL ES 3.00 Equivalent</th>
+                  <th class="p-3 border-b border-white/12 font-medium">Notes</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/10 text-white/75">
+                <tr>
+                  <td class="p-3 font-medium text-white">Texture Coordinate (Object)</td>
+                  <td class="p-3 font-mono-tech text-sky-200">out vec3 vObjectPos = position;</td>
+                  <td class="p-3">Local-space coordinates shared seamlessly across sphere and floor.</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-white">Noise Texture (3D fBm)</td>
+                  <td class="p-3 font-mono-tech text-sky-200">blenderNoise3D(...)</td>
+                  <td class="p-3">12-edge gradient 3D Perlin fBm with analytical gradients &amp; Nyquist anti-aliasing.</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-white">ColorRamp (RGB Linear)</td>
+                  <td class="p-3 font-mono-tech text-sky-200">colorRampLinear(...)</td>
+                  <td class="p-3">Piecewise linear mapping + analytical derivative <span class="font-mono-tech text-white">dH/df</span>.</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-white">Bump #1 &amp; Bump #2</td>
+                  <td class="p-3 font-mono-tech text-sky-200">applyBlenderBump(...)</td>
+                  <td class="p-3">Tangent-projected 3D analytical height gradients without 2×2 blockiness.</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-white">Principled BSDF (IOR 1.31)</td>
+                  <td class="p-3 font-mono-tech text-sky-200">dielectricFresnel + GGX</td>
+                  <td class="p-3">Exact Fresnel, GGX specular, two-interface refraction, and frosted scattering.</td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-medium text-white">Arctic Air &amp; Snowfield</td>
+                  <td class="p-3 font-mono-tech text-sky-200">sampleArcticEnv + SNOW_FRAGMENT</td>
+                  <td class="p-3">Polar sky dome, Mie haze, spindrift mist, diamond dust, and sky-to-ground snowfall.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 5: SHADER MATHEMATICS & VALIDATION -->
+        <div id="tab-math" class="research-pane hidden space-y-4">
+          <h3 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-sky-200">Core Optical Equations</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-2">
+              <div class="font-medium text-white">1. Analytical 3D Perlin fBm &amp; Chain-Rule Bump</div>
+              <p class="font-mono-tech text-[11px] text-sky-200 bg-white/[0.05] px-2.5 py-2 rounded-lg">
+                N_out = normalize(mix(N, normalize(N - d · grad_t), s))
+              </p>
+              <p class="text-white/70">Single-pass value + 3D gradient evaluation produces smooth normals chained directly from Bump #1 into Bump #2.</p>
+            </div>
+            <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-2">
+              <div class="font-medium text-white">2. Exact Dielectric Fresnel (IOR 1.31)</div>
+              <p class="font-mono-tech text-[11px] text-sky-200 bg-white/[0.05] px-2.5 py-2 rounded-lg">
+                F = 0.5 · (Rs² + Rp²), F0 ≈ 0.018
+              </p>
+              <p class="text-white/70">Low normal-incidence reflection reveals deep internal refraction while grazing angles build a crisp luminous icy rim.</p>
+            </div>
+            <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-2">
+              <div class="font-medium text-white">3. Two-Interface Refraction</div>
+              <p class="font-mono-tech text-[11px] text-sky-200 bg-white/[0.05] px-2.5 py-2 rounded-lg">
+                T1 = refract(I, N, 1/η); T2 = refract(T1, -N_back, η)
+              </p>
+              <p class="text-white/70">Models entry/exit refraction, Beer-Lambert glacial absorption, and back-wall / sub-surface 3D frost depth.</p>
+            </div>
+            <div class="rounded-xl bg-white/[0.04] border border-white/12 p-3.5 space-y-2">
+              <div class="font-medium text-white">4. Unified Sphere &amp; Floor Pipeline</div>
+              <p class="text-white/70">Both meshes execute the exact same GLSL ES 3.00 fragment program with shared uniform objects for synchronized real-time control at 60 FPS.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  </div><!-- /#scene-reveal -->
+
+  <!-- ====================================================================== -->
+  <!-- MODULAR APPLICATION SCRIPT: SHADERS + THREE.JS WEBGL 2 ENGINE + UI     -->
+  <!-- ====================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =====================================================================
+      // 1. DEFAULT BLENDER NODE PARAMETERS (Noise #1 Scale set to 0.950)
+      // =====================================================================
+      const BLENDER_DEFAULTS = {
+        // Noise Texture #1 (Scale tuned to 0.950; Detail 15.0, Roughness 0.5, Distortion 0.0)
+        uNoise1Scale: 0.950,
+        uNoise1Detail: 15.000,
+        uNoise1Roughness: 0.500,
+        uNoise1Distortion: 0.000,
+
+        // ColorRamp #1 -> Roughness
+        uRamp1Pos0: 0.416,
+        uRamp1Pos1: 0.760,
+        uRamp1Val0: 0.05,
+        uRamp1Val1: 0.88,
+
+        // ColorRamp #2 -> Bump #1 Height
+        uRamp2Pos0: 0.260,
+        uRamp2Pos1: 0.768,
+
+        // Bump #1
+        uBump1Strength: 0.200,
+        uBump1Distance: 1.000,
+
+        // Noise Texture #2
+        uNoise2Scale: 4.000,
+        uNoise2Detail: 15.000,
+        uNoise2Roughness: 0.800,
+        uNoise2Distortion: 0.000,
+
+        // Bump #2
+        uBump2Strength: 0.060,
+        uBump2Distance: 1.000,
+
+        // Principled BSDF
+        uBaseColor: '#d9e9f7',
+        uIOR: 1.310,
+        uTransmission: 1.000,
+        uSpecular: 0.500,
+        uTransRoughness: 0.000,
+
+        // Atmospheric FogExp2 density
+        uFogDensity: 0.015,
+
+        // Node Debug Pass (0 = Final Principled BSDF)
+        uDebugPass: 0
+      };
+
+      // =====================================================================
+      // 2. UNIFIED ICE VERTEX SHADER (GLSL ES 3.00 — Sphere + Floor)
+      // =====================================================================
+      const ICE_VERTEX_SHADER = `
+        precision highp float;
+
+        in vec3 position;
+        in vec3 normal;
+
+        uniform mat4 modelMatrix;
+        uniform mat4 viewMatrix;
+        uniform mat4 projectionMatrix;
+
+        // Blender "Texture Coordinate -> Object" output (continuous local 3D coordinates)
+        out vec3 vObjectPos;
+        out vec3 vWorldPos;
+        out vec3 vWorldNormal;
+        out float vFogDepth;
+
+        void main() {
+          vObjectPos = position;
+
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldPos = worldPos.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+
+          vec4 mvPosition = viewMatrix * worldPos;
+          vFogDepth = -mvPosition.z;
+
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `;
+
+      // =====================================================================
+      // 3. UNIFIED ICE FRAGMENT SHADER (GLSL ES 3.00 — Sphere + Floor)
+      //    Executes the exact same Blender procedural ice node graph for both
+      //    the centerpiece sphere (uIsFloor == 0) and the ice floor (uIsFloor == 1)
+      // =====================================================================
+      const ICE_FRAGMENT_SHADER = `
+        precision highp float;
+        precision highp int;
+
+        in vec3 vObjectPos;
+        in vec3 vWorldPos;
+        in vec3 vWorldNormal;
+        in float vFogDepth;
+
+        out vec4 fragColor;
+
+        // Camera, Transform & Animation uniforms
+        uniform vec3 uCameraPos;
+        uniform mat3 uNormalToWorld;
+        uniform mat3 uWorldToObj;
+        uniform float uTime;
+        uniform int uIsFloor;
+
+        // Three.js FogExp2 uniforms
+        uniform vec3 fogColor;
+        uniform float fogDensity;
+
+        // Noise Texture #1 uniforms
+        uniform float uNoise1Scale;
+        uniform float uNoise1Detail;
+        uniform float uNoise1Roughness;
+        uniform float uNoise1Distortion;
+
+        // ColorRamp #1 (Roughness) uniforms
+        uniform float uRamp1Pos0;
+        uniform float uRamp1Pos1;
+        uniform float uRamp1Val0;
+        uniform float uRamp1Val1;
+
+        // ColorRamp #2 (Bump #1 Height) uniforms
+        uniform float uRamp2Pos0;
+        uniform float uRamp2Pos1;
+
+        // Bump #1 uniforms
+        uniform float uBump1Strength;
+        uniform float uBump1Distance;
+
+        // Noise Texture #2 uniforms
+        uniform float uNoise2Scale;
+        uniform float uNoise2Detail;
+        uniform float uNoise2Roughness;
+        uniform float uNoise2Distortion;
+
+        // Bump #2 uniforms
+        uniform float uBump2Strength;
+        uniform float uBump2Distance;
+
+        // Principled BSDF uniforms
+        uniform vec3 uBaseColor;
+        uniform float uIOR;
+        uniform float uTransmission;
+        uniform float uSpecular;
+        uniform float uTransRoughness;
+
+        // Inspection pass uniform (0 = Final BSDF)
+        uniform int uDebugPass;
+
+        const float PI = 3.14159265359;
+        const vec3 NOISE_SEED_OFFSET = vec3(1.42, -0.84, 2.18);
+
+        // -------------------------------------------------------------------
+        // PCG 3D Integer Hash -> Classic 12 Cube-Edge Perlin Gradients
+        // -------------------------------------------------------------------
+        uint hash3(ivec3 p) {
+          uvec3 u = uvec3(p) * uvec3(1664525u, 1013904223u, 374761393u);
+          u.x += u.y * u.z;
+          u.y += u.z * u.x;
+          u.z += u.x * u.y;
+          u ^= (u >> 16u);
+          u.x += u.y * u.z;
+          u.y += u.z * u.x;
+          u.z += u.x * u.y;
+          return u.z;
+        }
+
+        vec3 perlinGrad3(ivec3 cell) {
+          uint h = hash3(cell) % 12u;
+          if (h == 0u)  return vec3( 1.0,  1.0,  0.0);
+          if (h == 1u)  return vec3(-1.0,  1.0,  0.0);
+          if (h == 2u)  return vec3( 1.0, -1.0,  0.0);
+          if (h == 3u)  return vec3(-1.0, -1.0,  0.0);
+          if (h == 4u)  return vec3( 1.0,  0.0,  1.0);
+          if (h == 5u)  return vec3(-1.0,  0.0,  1.0);
+          if (h == 6u)  return vec3( 1.0,  0.0, -1.0);
+          if (h == 7u)  return vec3(-1.0,  0.0, -1.0);
+          if (h == 8u)  return vec3( 0.0,  1.0,  1.0);
+          if (h == 9u)  return vec3( 0.0, -1.0,  1.0);
+          if (h == 10u) return vec3( 0.0,  1.0, -1.0);
+          return vec3( 0.0, -1.0, -1.0);
+        }
+
+        // -------------------------------------------------------------------
+        // Analytical 3D Perlin Gradient Noise
+        // -------------------------------------------------------------------
+        vec4 perlin3DGrad(vec3 p) {
+          ivec3 i = ivec3(floor(p));
+          vec3 f = fract(p);
+
+          vec3 u  = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+
+          vec3 g000 = perlinGrad3(i + ivec3(0, 0, 0));
+          vec3 g100 = perlinGrad3(i + ivec3(1, 0, 0));
+          vec3 g010 = perlinGrad3(i + ivec3(0, 1, 0));
+          vec3 g110 = perlinGrad3(i + ivec3(1, 1, 0));
+          vec3 g001 = perlinGrad3(i + ivec3(0, 0, 1));
+          vec3 g101 = perlinGrad3(i + ivec3(1, 0, 1));
+          vec3 g011 = perlinGrad3(i + ivec3(0, 1, 1));
+          vec3 g111 = perlinGrad3(i + ivec3(1, 1, 1));
+
+          float v000 = dot(g000, f - vec3(0.0, 0.0, 0.0));
+          float v100 = dot(g100, f - vec3(1.0, 0.0, 0.0));
+          float v010 = dot(g010, f - vec3(0.0, 1.0, 0.0));
+          float v110 = dot(g110, f - vec3(1.0, 1.0, 0.0));
+          float v001 = dot(g001, f - vec3(0.0, 0.0, 1.0));
+          float v101 = dot(g101, f - vec3(1.0, 0.0, 1.0));
+          float v011 = dot(g011, f - vec3(0.0, 1.0, 1.0));
+          float v111 = dot(g111, f - vec3(1.0, 1.0, 1.0));
+
+          float k0 = v000;
+          float k1 = v100 - v000;
+          float k2 = v010 - v000;
+          float k3 = v001 - v000;
+          float k4 = v000 - v100 - v010 + v110;
+          float k5 = v000 - v010 - v001 + v011;
+          float k6 = v000 - v100 - v001 + v101;
+          float k7 = -v000 + v100 + v010 - v110 + v001 - v101 - v011 + v111;
+
+          float val = k0 + k1*u.x + k2*u.y + k3*u.z
+                    + k4*u.x*u.y + k5*u.y*u.z + k6*u.z*u.x
+                    + k7*u.x*u.y*u.z;
+
+          vec3 gInterp = mix(
+            mix(mix(g000, g100, u.x), mix(g010, g110, u.x), u.y),
+            mix(mix(g001, g101, u.x), mix(g011, g111, u.x), u.y),
+            u.z
+          );
+
+          vec3 grad = gInterp + du * vec3(
+            k1 + k4*u.y + k6*u.z + k7*u.y*u.z,
+            k2 + k5*u.z + k4*u.x + k7*u.z*u.x,
+            k3 + k6*u.x + k5*u.y + k7*u.x*u.y
+          );
+
+          return vec4(val, grad) * 0.982;
+        }
+
+        float perlin3DValue(vec3 p) {
+          return perlin3DGrad(p).x;
+        }
+
+        // -------------------------------------------------------------------
+        // BLENDER NODE: Noise Texture (3D)
+        // -------------------------------------------------------------------
+        vec4 blenderNoise3D(
+          vec3 objPos,
+          float scale,
+          float detail,
+          float roughness,
+          float distortion,
+          float pixelFootprint
+        ) {
+          vec3 p = (objPos + NOISE_SEED_OFFSET) * scale;
+
+          if (distortion > 0.0001) {
+            vec3 warp = vec3(
+              perlin3DValue(p + vec3(13.5, 0.0, 0.0)),
+              perlin3DValue(p + vec3(0.0, 27.1, 0.0)),
+              perlin3DValue(p + vec3(0.0, 0.0, 41.7))
+            );
+            p += warp * distortion;
+          }
+
+          float octaves = clamp(detail, 0.0, 15.0);
+          float r = clamp(roughness, 0.0, 1.0);
+
+          float sum = 0.0;
+          vec3 gradSum = vec3(0.0);
+          float amp = 1.0;
+          float freq = 1.0;
+          float maxAmp = 0.0;
+
+          int nOct = int(floor(octaves));
+          float rem = fract(octaves);
+
+          for (int i = 0; i < 16; i++) {
+            if (i > nOct) break;
+
+            float nyquist = 1.0 - smoothstep(0.28, 0.95, freq * pixelFootprint);
+            if (nyquist <= 0.001 && i > 0) break;
+
+            float w = (i == nOct) ? ((rem > 0.001) ? rem : 1.0) : 1.0;
+
+            vec4 n = perlin3DGrad(p * freq);
+            float effAmp = amp * w;
+
+            sum += n.x * effAmp * mix(1.0, nyquist, step(0.5, float(i)));
+            gradSum += n.yzw * (effAmp * freq * nyquist);
+            maxAmp += effAmp;
+
+            amp *= r;
+            freq *= 2.0;
+            if (amp < 0.0004) break;
+          }
+
+          float invMax = 1.0 / max(maxAmp, 0.0001);
+          float fac = clamp(0.5 + 0.5 * sum * invMax, 0.0, 1.0);
+          vec3 gradObj = 0.5 * gradSum * invMax * scale;
+
+          return vec4(fac, gradObj);
+        }
+
+        float blenderNoise3DFast(vec3 objPos, float scale, float roughness) {
+          vec3 p = (objPos + NOISE_SEED_OFFSET) * scale;
+          float sum = 0.0;
+          float amp = 1.0;
+          float freq = 1.0;
+          float maxAmp = 0.0;
+          for (int i = 0; i < 4; i++) {
+            sum += perlin3DValue(p * freq) * amp;
+            maxAmp += amp;
+            amp *= roughness;
+            freq *= 2.0;
+          }
+          return clamp(0.5 + 0.5 * (sum / maxAmp), 0.0, 1.0);
+        }
+
+        // -------------------------------------------------------------------
+        // BLENDER NODE: ColorRamp (RGB, Linear)
+        // -------------------------------------------------------------------
+        vec2 colorRampLinear(float fac, float pos0, float pos1, float val0, float val1) {
+          float lo = min(pos0, pos1 - 0.001);
+          float hi = max(pos1, lo + 0.001);
+          float invSpan = 1.0 / (hi - lo);
+          float t = clamp((fac - lo) * invSpan, 0.0, 1.0);
+          float val = mix(val0, val1, t);
+
+          float inSpan = smoothstep(lo - 0.015, lo + 0.015, fac) * (1.0 - smoothstep(hi - 0.015, hi + 0.015, fac));
+          float slope = (val1 - val0) * invSpan * inSpan;
+          return vec2(val, slope);
+        }
+
+        // -------------------------------------------------------------------
+        // BLENDER NODE: Bump (Strength, Distance, Height, Normal)
+        // -------------------------------------------------------------------
+        vec3 applyBlenderBump(vec3 N, vec3 gradHeightObj, float distanceVal, float strength) {
+          if (strength <= 0.0001 || abs(distanceVal) <= 0.0001) return N;
+
+          vec3 gradWorld = uNormalToWorld * gradHeightObj;
+          vec3 surfGrad = gradWorld - N * dot(gradWorld, N);
+
+          vec3 N_bumped = normalize(N - (distanceVal * 0.48) * surfGrad);
+          return normalize(mix(N, N_bumped, clamp(strength, 0.0, 1.0)));
+        }
+
+        // -------------------------------------------------------------------
+        // PHYSICAL OPTICS: Exact Unpolarized Dielectric Fresnel & GGX
+        // -------------------------------------------------------------------
+        float dielectricFresnel(float cosThetaI, float ior) {
+          float c = clamp(cosThetaI, 0.0, 1.0);
+          float g2 = ior * ior - 1.0 + c * c;
+          if (g2 <= 0.0) return 1.0;
+          float g = sqrt(g2);
+          float a = (g - c) / (g + c);
+          float b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);
+          return clamp(0.5 * a * a * (1.0 + b * b), 0.0, 1.0);
+        }
+
+        float D_GGX(float NdotH, float alpha) {
+          float a2 = alpha * alpha;
+          float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+          return a2 / max(PI * d * d, 1e-6);
+        }
+
+        float G_SchlickGGX(float NdotX, float k) {
+          return NdotX / max(NdotX * (1.0 - k) + k, 1e-6);
+        }
+
+        float G_Smith(float NdotV, float NdotL, float roughness) {
+          float r = roughness + 1.0;
+          float k = (r * r) * 0.125;
+          return G_SchlickGGX(NdotV, k) * G_SchlickGGX(NdotL, k);
+        }
+
+        // -------------------------------------------------------------------
+        // PROCEDURAL ARCTIC HDR ENVIRONMENT (Roughness-Aware Prefiltering)
+        // Synchronized with Polar Snow Clouds, 22° Ice Halo & Glacial Peaks
+        // -------------------------------------------------------------------
+        vec3 sampleArcticEnv(vec3 dir, float roughness) {
+          vec3 d = normalize(dir);
+          float r = clamp(roughness, 0.02, 1.0);
+          float r2 = r * r;
+          float elev = d.y;
+
+          // Deep sub-arctic storm twilight sky gradient matching snowy horizon
+          vec3 deepIceFloor = vec3(0.026, 0.056, 0.094);
+          vec3 glacialMist  = vec3(0.205, 0.295, 0.388);
+          vec3 polarMidSky  = vec3(0.068, 0.128, 0.208);
+          vec3 polarZenith  = vec3(0.018, 0.042, 0.086);
+
+          vec3 env = mix(deepIceFloor, glacialMist, smoothstep(-0.26, 0.02, elev));
+          env = mix(env, polarMidSky, smoothstep(0.02, 0.34, elev));
+          env = mix(env, polarZenith, smoothstep(0.34, 0.86, elev));
+
+          // Low polar sun azimuth & warm-silver atmospheric horizon glow
+          vec3 keyDir = normalize(vec3(-0.22, 0.26, 0.94));
+          float keyCos = max(dot(d, keyDir), 0.0);
+          float horizonBand = exp(-pow((elev - 0.015) * 7.0, 2.0));
+          float sunAzimuth = pow(max(dot(normalize(vec3(d.x, 0.0, d.z) + vec3(1e-6)), normalize(vec3(keyDir.x, 0.0, keyDir.z))), 0.0), 2.8);
+          env += vec3(0.28, 0.27, 0.30) * horizonBand * sunAzimuth * 0.62;
+
+          // 1. Primary Polar Sun Break + Soft 22° Atmospheric Ice Halo
+          float keySharp = pow(keyCos, mix(36.0, 2.2, r));
+          float keyCore  = smoothstep(mix(0.945, 0.32, r), mix(0.992, 0.93, r), keyCos);
+          float haloRing = exp(-pow((keyCos - 0.927) * mix(26.0, 5.5, r), 2.0)) * (1.0 - r * 0.72);
+          env += vec3(0.94, 0.97, 1.04) * (keyCore * mix(2.45, 0.56, r) + keySharp * mix(0.74, 0.38, r));
+          env += vec3(0.56, 0.74, 0.90) * haloRing * 0.20;
+
+          // 2. Broken Snow-Cloud Deck & Silver Cloud Breaks Reflected on Ice
+          if (elev > 0.01) {
+            vec2 skyUV = d.xz / (elev + 0.20);
+            float cloudBand = 0.5 + 0.5 * sin(skyUV.x * 1.35 + skyUV.y * 0.85 + uTime * 0.05)
+              * cos(skyUV.y * 1.75 - skyUV.x * 0.65 - uTime * 0.035);
+            float cloudMask = smoothstep(0.32, 0.86, cloudBand) * smoothstep(0.01, 0.22, elev) * (1.0 - smoothstep(0.65, 0.96, elev));
+            vec3 cloudCol = mix(vec3(0.11, 0.19, 0.29), vec3(0.56, 0.66, 0.78), sunAzimuth * 0.78);
+            env = mix(env, cloudCol, cloudMask * mix(0.48, 0.22, r));
+          }
+
+          // Subtle polar zenith glow
+          vec3 topDir = normalize(vec3(-0.18, 0.88, 0.42));
+          float topLobe = pow(max(dot(d, topDir), 0.0), mix(4.8, 1.35, r));
+          env += vec3(0.28, 0.52, 0.74) * topLobe * mix(0.44, 0.38, r);
+
+          // 3. Snow-Covered Glacial Slope Rim Reflections
+          vec3 leftRimDir  = normalize(vec3(-0.88, 0.20, 0.43));
+          vec3 rightRimDir = normalize(vec3( 0.86, 0.15, 0.49));
+          float leftRim  = pow(max(dot(d, leftRimDir), 0.0), mix(10.0, 1.9, r));
+          float rightRim = pow(max(dot(d, rightRimDir), 0.0), mix(10.0, 1.9, r));
+          env += vec3(0.52, 0.72, 0.90) * (leftRim * 0.68 + rightRim * 0.56);
+
+          // 4. Lower Glacial Ice-Sheet Bounce
+          vec3 bounceDir = normalize(vec3(0.48, -0.58, 0.65));
+          float bounce = pow(max(dot(d, bounceDir), 0.0), mix(5.5, 1.8, r));
+          env += vec3(0.18, 0.31, 0.44) * bounce * 0.54;
+
+          // 5. Crisp Overcast Sub-Zero Ambient Fill
+          env += vec3(0.12, 0.21, 0.31) * (0.36 + 0.56 * r2);
+
+          return env;
+        }
+
+        // Analytical floor hit when rays refract downward out of the ice sphere
+        vec3 sampleTransmittedScene(vec3 originWorld, vec3 dirWorld, float roughness) {
+          vec3 env = sampleArcticEnv(dirWorld, roughness);
+
+          if (dirWorld.y < -0.02) {
+            float tFloor = (-1.0 - originWorld.y) / dirWorld.y;
+            if (tFloor > 0.0 && tFloor < 18.0) {
+              vec3 hit = originWorld + dirWorld * tFloor;
+              float dist = length(hit.xz);
+
+              // Sample the same 3D noise field on the ice floor beneath the sphere
+              float floorNoise = blenderNoise3DFast(vec3(hit.x, -1.0, hit.z), uNoise1Scale, uNoise1Roughness);
+              float floorFrost = smoothstep(uRamp1Pos0, uRamp1Pos1, floorNoise);
+
+              vec3 floorIce = mix(vec3(0.050, 0.125, 0.200), vec3(0.28, 0.43, 0.57), floorFrost * 0.72);
+              floorIce *= mix(0.24, 1.0, smoothstep(0.25, 1.35, dist));
+
+              // Cyan caustic glow beneath/beside sphere
+              float caust = exp(-dot(hit.xz - vec2(1.22, 0.52), hit.xz - vec2(1.22, 0.52)) * 0.55);
+              floorIce += vec3(0.16, 0.34, 0.46) * caust * uTransmission;
+
+              float airFog = 1.0 - exp(-dist * 0.13);
+              return mix(floorIce, env, clamp(roughness * 0.70 + airFog * 0.88, 0.0, 0.92));
+            }
+          }
+          return env;
+        }
+
+        // Filmic / ACES Tone Mapping
+        vec3 toneMapACES(vec3 x) {
+          const float a = 2.51;
+          const float b = 0.03;
+          const float c = 2.43;
+          const float d = 0.59;
+          const float e = 0.14;
+          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
+        vec3 linearToSRGB(vec3 c) {
+          return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+        }
+
+        void main() {
+          // =================================================================
+          // STAGE 1: Texture Coordinate (Object) & Pixel Footprint
+          // =================================================================
+          vec3 objPos = vObjectPos;
+          vec3 noiseCoord = (uIsFloor == 2) ? (objPos * 0.72) : objPos;
+          vec3 N_geo = normalize(vWorldNormal);
+          vec3 V = normalize(uCameraPos - vWorldPos);
+          vec3 I = -V;
+
+          float objFootprint = max(length(fwidth(noiseCoord)), 0.00025);
+
+          // =================================================================
+          // STAGE 2: Noise Texture #1 (Macro Frost & Primary Relief)
+          // =================================================================
+          vec4 noise1 = blenderNoise3D(
+            noiseCoord,
+            uNoise1Scale,
+            uNoise1Detail,
+            uNoise1Roughness,
+            uNoise1Distortion,
+            objFootprint * uNoise1Scale
+          );
+          float noise1Fac  = noise1.x;
+          vec3  noise1Grad = noise1.yzw;
+
+          // =================================================================
+          // STAGE 3: ColorRamp #1 -> Principled BSDF.Roughness
+          // =================================================================
+          vec2 ramp1 = colorRampLinear(noise1Fac, uRamp1Pos0, uRamp1Pos1, uRamp1Val0, uRamp1Val1);
+          float roughness = clamp(ramp1.x, 0.015, 0.99);
+
+          // =================================================================
+          // STAGE 4: ColorRamp #2 -> Bump #1 Height
+          // =================================================================
+          vec2 ramp2 = colorRampLinear(noise1Fac, uRamp2Pos0, uRamp2Pos1, 0.0, 1.0);
+          float bump1Height = ramp2.x;
+          vec3  bump1Grad   = noise1Grad * ramp2.y;
+
+          // =================================================================
+          // STAGE 5: Bump #1 (Strength 0.200, Distance 1.000)
+          // =================================================================
+          vec3 N_bump1 = applyBlenderBump(N_geo, bump1Grad, uBump1Distance, uBump1Strength);
+
+          // =================================================================
+          // STAGE 6: Noise Texture #2 -> Bump #2 (Strength 0.060, Distance 1.000)
+          // =================================================================
+          vec4 noise2 = blenderNoise3D(
+            noiseCoord,
+            uNoise2Scale,
+            uNoise2Detail,
+            uNoise2Roughness,
+            uNoise2Distortion,
+            objFootprint * uNoise2Scale
+          );
+          float noise2Fac  = noise2.x;
+          vec3  noise2Grad = noise2.yzw;
+
+          vec3 N = applyBlenderBump(N_bump1, noise2Grad, uBump2Distance, uBump2Strength);
+
+          // Prevent bumped normal from flipping behind the view ray at grazing silhouettes
+          float NdotV = dot(N, V);
+          if (NdotV < 0.02) {
+            N = normalize(mix(N, N_geo, smoothstep(0.02, -0.25, NdotV)));
+            NdotV = max(dot(N, V), 0.02);
+          }
+
+          // Optional node inspection passes
+          if (uDebugPass == 1) {
+            fragColor = vec4(linearToSRGB(vec3(noise1Fac)), 1.0);
+            return;
+          }
+          if (uDebugPass == 2) {
+            fragColor = vec4(linearToSRGB(vec3(roughness)), 1.0);
+            return;
+          }
+          if (uDebugPass == 3) {
+            fragColor = vec4(linearToSRGB(vec3(bump1Height)), 1.0);
+            return;
+          }
+          if (uDebugPass == 4) {
+            fragColor = vec4(linearToSRGB(vec3(noise2Fac)), 1.0);
+            return;
+          }
+          if (uDebugPass == 5) {
+            fragColor = vec4(N * 0.5 + 0.5, 1.0);
+            return;
+          }
+
+          // =================================================================
+          // STAGE 7: Principled BSDF (IOR 1.31, Transmission 1.0, Frosted Ice)
+          // =================================================================
+          float effIOR = max(uIOR, 1.001);
+          float fresnelDielectric = dielectricFresnel(NdotV, effIOR);
+
+          float F0_spec = 0.08 * uSpecular;
+          float fresnelSpec = F0_spec + (1.0 - F0_spec) * pow(1.0 - NdotV, 5.0);
+          float F = mix(fresnelSpec, fresnelDielectric, uTransmission);
+
+          float frostAmount = smoothstep(0.12, 0.85, roughness);
+
+          // --- A. GLOSSY SPECULAR REFLECTION LOBE ---
+          vec3 R = reflect(I, N);
+          vec3 envReflect = sampleArcticEnv(R, roughness);
+
+          // Analytical reflection of the centerpiece ice sphere on glossy floor ice patches
+          if (uIsFloor == 1) {
+            float bSph = dot(vWorldPos, R);
+            float cSph = dot(vWorldPos, vWorldPos) - 1.0;
+            float discSph = bSph * bSph - cSph;
+            if (discSph > 0.0) {
+              float tHit = -bSph - sqrt(discSph);
+              if (tHit > 0.001) {
+                vec3 hitP = vWorldPos + R * tHit;
+                vec3 hitN = normalize(hitP);
+                float hitNoise = blenderNoise3DFast(hitP, uNoise1Scale, uNoise1Roughness);
+                float hitFrost = smoothstep(uRamp1Pos0, uRamp1Pos1, hitNoise);
+                float hitRim = pow(1.0 - max(dot(hitN, -R), 0.0), 2.2);
+                vec3 sphereRefl = mix(vec3(0.08, 0.19, 0.30), uBaseColor * 0.78, hitFrost)
+                                + vec3(0.35, 0.56, 0.78) * hitRim * 0.55;
+                float glossVis = clamp(1.0 - roughness * 0.82, 0.08, 0.92);
+                envReflect = mix(envReflect, sphereRefl, glossVis);
+              }
+            }
+          }
+
+          // Crisp analytical GGX specular highlights aligned with polar key & rim lighting
+          vec3 L_key = normalize(vec3(-0.22, 0.30, 0.93));
+          vec3 H_key = normalize(L_key + V);
+          float NdotL = max(dot(N, L_key), 0.0);
+          float NdotH = max(dot(N, H_key), 0.0);
+          float alpha = max(roughness * roughness, 0.0025);
+          float D = D_GGX(NdotH, alpha);
+          float G = G_Smith(NdotV, NdotL, roughness);
+          float specKey = (D * G) / max(4.0 * NdotV * NdotL + 0.001, 0.001);
+
+          vec3 L_rim = normalize(vec3(-0.78, 0.55, 0.30));
+          vec3 H_rim = normalize(L_rim + V);
+          float NdotL_rim = max(dot(N, L_rim), 0.0);
+          float specRim = (D_GGX(max(dot(N, H_rim), 0.0), max(alpha, 0.02)) *
+                           G_Smith(NdotV, NdotL_rim, roughness)) /
+                           max(4.0 * NdotV * NdotL_rim + 0.001, 0.001);
+
+          vec3 directSpecular = vec3(0.92, 0.97, 1.05) * specKey * NdotL * 0.46
+                              + vec3(0.58, 0.78, 0.98) * specRim * NdotL_rim * 0.22;
+
+          vec3 reflectionColor = envReflect + directSpecular;
+
+          // --- B. TWO-INTERFACE REFRACTION & SUB-SURFACE ICE DEPTH ---
+          vec3 T1 = refract(I, N, 1.0 / effIOR);
+          if (length(T1) < 0.001) T1 = R;
+
+          vec3 clearTransmission;
+          if (uIsFloor == 0) {
+            // Exact ray-sphere entry/exit refraction for the unit ice sphere
+            vec3 T1_obj = normalize(uWorldToObj * T1);
+            float tExit = max(0.05, -2.0 * dot(objPos, T1_obj));
+            vec3 exitObjPos = normalize(objPos + T1_obj * tExit);
+            vec3 exitWorldPos = vWorldPos + T1 * tExit;
+
+            float backNoise1 = blenderNoise3DFast(exitObjPos, uNoise1Scale, uNoise1Roughness);
+            float backRoughness = colorRampLinear(backNoise1, uRamp1Pos0, uRamp1Pos1, uRamp1Val0, uRamp1Val1).x;
+            float backFrost = smoothstep(0.14, 0.82, backRoughness);
+
+            vec3 N_backWorld = normalize(uNormalToWorld * exitObjPos);
+            vec3 T2 = refract(T1, -N_backWorld, effIOR);
+            if (length(T2) < 0.001) {
+              T2 = reflect(T1, -N_backWorld);
+            }
+
+            float effTransRough = clamp(
+              sqrt(roughness * roughness + uTransRoughness * uTransRoughness * 0.85) + backFrost * 0.24,
+              0.03,
+              1.0
+            );
+
+            vec3 refractedScene = sampleTransmittedScene(exitWorldPos, T2, effTransRough);
+
+            // Physical Beer-Lambert glacial absorption along internal optical path
+            vec3 absorbSigma = vec3(0.50, 0.26, 0.14) * (1.15 - 0.55 * frostAmount);
+            vec3 volumeTransmittance = exp(-absorbSigma * tExit * 0.72);
+
+            vec3 backFrostGlow = vec3(0.36, 0.58, 0.78) * backFrost * (0.28 + 0.35 * (1.0 - frostAmount));
+            clearTransmission = refractedScene * volumeTransmittance * uBaseColor
+                              + backFrostGlow * (1.0 - frostAmount * 0.65);
+          } else if (uIsFloor == 1) {
+            // Planar glacial ice-slab sub-surface refraction with parallax depth
+            float slabDepth = 1.45 / max(-T1.y, 0.24);
+            vec3 subObjPos = objPos + T1 * min(slabDepth, 3.2);
+            float subNoise = blenderNoise3DFast(subObjPos, uNoise1Scale, uNoise1Roughness);
+            float subRough = colorRampLinear(subNoise, uRamp1Pos0, uRamp1Pos1, uRamp1Val0, uRamp1Val1).x;
+            float subFrost = smoothstep(0.14, 0.82, subRough);
+
+            vec3 absorbSigma = vec3(0.54, 0.27, 0.14) * (1.10 - 0.50 * frostAmount);
+            vec3 slabTrans = exp(-absorbSigma * min(slabDepth, 3.0) * 0.65);
+
+            // Deep arctic sub-ice glow and trapped sub-surface frost pockets
+            vec3 deepBed = mix(vec3(0.025, 0.082, 0.145), vec3(0.12, 0.28, 0.42), subFrost);
+            vec3 subFrostScatter = vec3(0.32, 0.54, 0.74) * subFrost * (0.34 + 0.32 * (1.0 - frostAmount));
+            clearTransmission = deepBed * slabTrans * uBaseColor + subFrostScatter * (1.0 - frostAmount * 0.55);
+          } else {
+            // Background 3D glacial icebergs, fractured shards & crystal rocks using the sphere's ice optics
+            float crystalPath = mix(0.65, 2.15, clamp(NdotV, 0.0, 1.0));
+            vec3 subCoord = noiseCoord + T1 * 0.55;
+            float backNoise = blenderNoise3DFast(subCoord, uNoise1Scale, uNoise1Roughness);
+            float backRough = colorRampLinear(backNoise, uRamp1Pos0, uRamp1Pos1, uRamp1Val0, uRamp1Val1).x;
+            float backFrost = smoothstep(0.14, 0.82, backRough);
+
+            vec3 T2 = normalize(mix(T1, I, 0.32));
+            float effTransRough = clamp(
+              sqrt(roughness * roughness + uTransRoughness * uTransRoughness * 0.85) + backFrost * 0.26,
+              0.04,
+              1.0
+            );
+            vec3 refractedEnv = sampleArcticEnv(T2, effTransRough);
+
+            vec3 absorbSigma = vec3(0.50, 0.26, 0.14) * (1.15 - 0.55 * frostAmount);
+            vec3 volTrans = exp(-absorbSigma * crystalPath * 0.68);
+            vec3 backFrostGlow = vec3(0.34, 0.56, 0.76) * backFrost * (0.30 + 0.32 * (1.0 - frostAmount));
+
+            clearTransmission = refractedEnv * volTrans * uBaseColor
+                              + backFrostGlow * (1.0 - frostAmount * 0.62);
+          }
+
+          // --- C. MULTISCATTER GGX FROSTED ICE SCATTERING ---
+          vec3 frostIrradiance = sampleArcticEnv(N, 0.92);
+          float wrapKey = clamp((dot(N, L_key) + 0.55) / 1.55, 0.0, 1.0);
+          float wrapSky = clamp((N.y + 0.65) / 1.65, 0.0, 1.0);
+          float rimFresnel = pow(1.0 - clamp(dot(N_geo, V), 0.0, 1.0), 2.15);
+
+          vec3 frostedScatter = uBaseColor * (
+            frostIrradiance * 0.92 +
+            vec3(0.56, 0.74, 0.92) * wrapKey * 0.40 +
+            vec3(0.42, 0.62, 0.84) * wrapSky * 0.32 +
+            vec3(0.72, 0.88, 1.00) * rimFresnel * (uIsFloor == 1 ? 0.24 : 0.46)
+          );
+
+          vec3 transmittedLobe = mix(clearTransmission, frostedScatter, pow(frostAmount, 0.85) * 0.84);
+
+          // --- D. OPAQUE DIFFUSE FALLBACK (When Transmission < 1.0) ---
+          vec3 diffuseLobe = uBaseColor * (
+            vec3(0.48, 0.62, 0.78) * wrapKey * 0.55 +
+            frostIrradiance * 0.45
+          );
+          vec3 bodyLobe = mix(diffuseLobe, transmittedLobe, uTransmission);
+
+          // --- E. COMBINE REFLECTION + TRANSMISSION VIA FRESNEL ---
+          float energyComp = 1.0 + 0.22 * roughness * rimFresnel;
+          vec3 finalLinear = mix(bodyLobe, reflectionColor, clamp(F * 1.18 + 0.04 * (1.0 - frostAmount), 0.0, 0.96)) * energyComp;
+
+          // --- F. CONTACT GROUNDING, CAUSTICS & REALISTIC AERIAL PERSPECTIVE ---
+          vec3 viewDir = normalize(vWorldPos - uCameraPos);
+          float camDist = length(vWorldPos - uCameraPos);
+          vec3 sunDirAir = normalize(vec3(-0.22, 0.26, 0.94));
+          float mieForward = pow(max(dot(viewDir, sunDirAir), 0.0), 4.5);
+
+          // Directionally lit snowy-air atmospheric haze color (matches distant snow squall mist)
+          vec3 airFogColor = mix(vec3(0.132, 0.222, 0.316), vec3(0.285, 0.365, 0.452), mieForward * 0.78);
+
+          if (uIsFloor == 0) {
+            float bottomContact = smoothstep(-0.82, -0.995, vWorldPos.y);
+            finalLinear *= mix(1.0, 0.42, bottomContact * (1.0 - rimFresnel * 0.5));
+
+            // Subtle freezing-air scatter (keeps the sphere crisp while embedding it in snowy air)
+            float nearAir = (1.0 - exp(-max(camDist - 1.4, 0.0) * 0.028)) * (0.48 + 0.52 * mieForward);
+            finalLinear = mix(finalLinear, airFogColor * 1.12, clamp(nearAir, 0.0, 0.16));
+          } else if (uIsFloor == 1) {
+            vec2 p = vWorldPos.xz;
+            float dist = length(p);
+
+            // Tight ambient occlusion & soft cast shadow beneath the ice sphere
+            float contactAO = mix(0.14, 1.0, smoothstep(0.18, 1.05, dist));
+            float castShadow = mix(0.46, 1.0, smoothstep(0.55, 1.65, length(p - vec2(0.18, 0.08))));
+            finalLinear *= contactAO * mix(castShadow, 1.0, uTransmission * 0.45);
+
+            // Focused cyan-blue refractive caustic cast by the ice sphere
+            vec2 causticCenter = vec2(1.36, 0.46) + vec2((effIOR - 1.31) * 0.45, 0.0);
+            vec2 cd1 = (p - causticCenter) * vec2(0.60, 0.95);
+            vec2 cd2 = (p - vec2(1.02, 0.34)) * vec2(0.95, 1.25);
+            float causticShape = exp(-dot(cd1, cd1) * 1.15) * 0.62 + exp(-dot(cd2, cd2) * 1.65) * 0.38;
+            float causticStrength = uTransmission * mix(0.45, 1.0, clamp((effIOR - 1.0) / 0.35, 0.0, 1.0))
+              * mix(1.05, 0.55, frostAmount);
+            vec3 causticColor = mix(vec3(0.24, 0.56, 0.78), uBaseColor * 0.65, 0.35);
+            finalLinear += causticColor * causticShape * causticStrength * smoothstep(0.45, 0.95, dist);
+
+            // Physically inspired exponential snow-haze distance fog + drifting spindrift
+            float driftMist = 0.5 + 0.5 * sin(p.x * 0.52 + uTime * 0.24 + sin(p.y * 0.40 - uTime * 0.14));
+            float radialFog = smoothstep(5.5, 22.0, dist);
+            float expFog = 1.0 - exp(-max(camDist - 2.5, 0.0) * (0.068 + 0.022 * driftMist));
+            float totalAirFog = clamp(max(radialFog, expFog * 0.86), 0.0, 1.0);
+            finalLinear = mix(finalLinear, airFogColor, totalAirFog);
+          } else {
+            // Floor contact grounding & height-stratified snow haze for background icebergs & crystal rocks
+            float baseAO = mix(0.54, 1.0, smoothstep(-1.02, -0.45, vWorldPos.y));
+            finalLinear *= baseAO;
+
+            float lowMist = exp(-max(vWorldPos.y + 1.0, 0.0) * 0.72);
+            float distHaze = 1.0 - exp(-max(camDist - 3.6, 0.0) * (0.056 + 0.042 * lowMist));
+            finalLinear = mix(finalLinear, airFogColor, clamp(distHaze * 0.88, 0.0, 0.92));
+          }
+
+          vec3 mapped = toneMapACES(finalLinear * 1.08);
+          vec3 outColor = linearToSRGB(mapped);
+
+          // Apply Three.js FogExp2 atmospheric fog
+          float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+          outColor = mix(outColor, fogColor, clamp(fogFactor, 0.0, 1.0));
+
+          fragColor = vec4(outColor, 1.0);
+        }
+      `;
+
+      // =====================================================================
+      // 4. REALISTIC POLAR TWILIGHT SKY DOME SHADERS (GLSL ES 3.00)
+      //    Atmospheric scattering, 22° ice halo + light pillar, high-altitude
+      //    polar cirrus clouds, subtle aurora, and 4-layer lit glacial peaks
+      // =====================================================================
+      const BACKDROP_VERTEX = `
+        precision highp float;
+        in vec3 position;
+        uniform mat4 modelMatrix;
+        uniform mat4 viewMatrix;
+        uniform mat4 projectionMatrix;
+        out vec3 vDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vDir = normalize(wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `;
+
+      const BACKDROP_FRAGMENT = `
+        precision highp float;
+        in vec3 vDir;
+        out vec4 fragColor;
+
+        uniform float uTime;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(234.34, 435.345));
+          p += dot(p, p + 34.23);
+          return fract(p.x * p.y);
+        }
+
+        float valueNoise2D(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float fbm2D(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 5; i++) {
+            v += valueNoise2D(p) * a;
+            p = rot * p * 2.04 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Seamless 360-degree ridged multifractal alpine mountain profile
+        float ridgedMountain(float angle, float freqScale, float seed) {
+          vec2 p = vec2(cos(angle), sin(angle)) * freqScale + vec2(seed * 3.7, seed * 1.9);
+          float sum = 0.0;
+          float amp = 0.55;
+          float weight = 1.0;
+          for (int i = 0; i < 6; i++) {
+            float n = valueNoise2D(p);
+            float ridge = 1.0 - abs(n * 2.0 - 1.0);
+            ridge = ridge * ridge * weight;
+            weight = clamp(ridge * 1.65, 0.22, 1.0);
+            sum += ridge * amp;
+            p = p * 2.09 + vec2(11.3, 23.7);
+            amp *= 0.48;
+          }
+          return sum;
+        }
+
+        // 2D craggy granite & snow-gully surface detail on mountain faces
+        vec3 shadeAlpineFace(
+          float angle,
+          float elev,
+          float h,
+          float hRight,
+          float eps,
+          float sunSide,
+          float sunAzimuth,
+          float fogAmount,
+          vec3 fogColor,
+          float detailScale
+        ) {
+          float slopeX = clamp((hRight - h) / eps * 0.72, -1.0, 1.0);
+          float hNorm = clamp((elev + 0.03) / max(h + 0.03, 0.015), 0.0, 1.0);
+
+          // Seamless cylindrical coords for rock strata & snow couloirs (gullies)
+          vec2 faceUV = vec2(cos(angle), sin(angle)) * detailScale;
+          float gullyNoise = fbm2D(faceUV * 1.9 + vec2(0.0, elev * 24.0));
+          float cragNoise  = fbm2D(faceUV * 4.5 + vec2(elev * 12.0, -elev * 36.0));
+          float strata     = fbm2D(faceUV * 2.6 + vec2(0.0, elev * 42.0 + gullyNoise * 1.4));
+
+          // Snow settles in gullies, upper ridges, and windward slopes; sheer crags expose dark slate granite
+          float steepness = abs(slopeX) * 0.65 + (1.0 - cragNoise) * 0.35;
+          float snowMask = smoothstep(0.32, 0.78, hNorm * 0.58 + gullyNoise * 0.52 - steepness * 0.38);
+          float ridgeCrestSnow = smoothstep(0.76, 0.98, hNorm);
+          snowMask = clamp(max(snowMask, ridgeCrestSnow * 0.92), 0.0, 1.0);
+
+          // Directional lighting aligned with low polar twilight sun
+          float litFacing = clamp(0.46 + slopeX * sunSide * 0.58 + (strata - 0.5) * 0.35, 0.0, 1.0);
+
+          vec3 graniteShadow = vec3(0.022, 0.044, 0.076);
+          vec3 graniteLit    = vec3(0.082, 0.122, 0.175);
+          vec3 rockCol = mix(graniteShadow, graniteLit, litFacing);
+
+          vec3 snowShadow = vec3(0.115, 0.205, 0.312);
+          vec3 snowLit    = mix(vec3(0.34, 0.45, 0.56), vec3(0.58, 0.66, 0.76), sunAzimuth * 0.72);
+          vec3 snowCol    = mix(snowShadow, snowLit, clamp(litFacing * 0.85 + hNorm * 0.30, 0.0, 1.0));
+
+          // Crisp sunlit silver rim along peak ridges facing the low sun
+          float ridgeRim = smoothstep(0.86, 1.0, hNorm) * (0.28 + 0.72 * sunAzimuth);
+          vec3 surfaceCol = mix(rockCol, snowCol, snowMask) + vec3(0.18, 0.24, 0.32) * ridgeRim;
+
+          // Altitude-dependent valley fog (thicker mist pooling in glacial valleys)
+          float valleyFog = clamp(fogAmount + (1.0 - hNorm) * 0.42, 0.0, 0.96);
+          return mix(surfaceCol, fogColor, valleyFog);
+        }
+
+        vec3 toneMapACES(vec3 x) {
+          return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        }
+
+        void main() {
+          vec3 d = normalize(vDir);
+          float elev = d.y;
+          float angle = atan(d.x, d.z);
+
+          vec3 sunDir = normalize(vec3(-0.22, 0.26, 0.94));
+          float sunCos = max(dot(d, sunDir), 0.0);
+          vec2 dXZ = normalize(vec2(d.x, d.z) + vec2(1e-6));
+          vec2 sXZ = normalize(vec2(sunDir.x, sunDir.z));
+          float sunAzimuth = pow(max(dot(dXZ, sXZ), 0.0), 2.8);
+          float sunSide = sign(d.x * sunDir.z - d.z * sunDir.x);
+
+          // 1. Physically Inspired Polar Winter Twilight Sky Scattering
+          vec3 zenithCol  = vec3(0.014, 0.035, 0.078);
+          vec3 upperSky   = vec3(0.044, 0.098, 0.178);
+          vec3 midSkyCol  = vec3(0.092, 0.174, 0.272);
+          vec3 horizonCol = mix(vec3(0.155, 0.246, 0.342), vec3(0.320, 0.382, 0.455), sunAzimuth * 0.78);
+          vec3 lowerCol   = vec3(0.042, 0.088, 0.146);
+
+          vec3 col = mix(lowerCol, horizonCol, smoothstep(-0.18, 0.006, elev));
+          col = mix(col, midSkyCol, smoothstep(0.006, 0.22, elev));
+          col = mix(col, upperSky, smoothstep(0.22, 0.52, elev));
+          col = mix(col, zenithCol, smoothstep(0.52, 0.90, elev));
+
+          // Pale silvery-amber twilight scattering band just above the polar horizon
+          float lowHorizonGlow = exp(-pow((elev - 0.02) * 8.2, 2.0));
+          col += vec3(0.26, 0.24, 0.27) * lowHorizonGlow * sunAzimuth * 0.58;
+
+          // 2. Diffused Low Polar Sun Disc + 22° Ice Halo & Ice-Crystal Light Pillar
+          float sunDisc   = smoothstep(0.9978, 0.9995, sunCos);
+          float sunCorona = pow(sunCos, 22.0) * 0.42 + pow(sunCos, 5.5) * 0.20;
+          float halo22    = exp(-pow((sunCos - 0.927) * 26.0, 2.0)) * smoothstep(0.01, 0.12, elev);
+          float horizDiff = abs(atan(d.x, d.z) - atan(sunDir.x, sunDir.z));
+          horizDiff = min(horizDiff, 6.2831853 - horizDiff);
+          float pillar = exp(-pow(horizDiff * 16.0, 2.0)) * exp(-pow((elev - sunDir.y) * 3.4, 2.0)) * smoothstep(0.0, 0.08, elev);
+
+          col += vec3(0.92, 0.96, 1.04) * (sunDisc * 1.10 + sunCorona);
+          col += vec3(0.48, 0.68, 0.86) * halo22 * 0.13;
+          col += vec3(0.60, 0.74, 0.88) * pillar * 0.15;
+
+          // 3. Multi-Layered Winter Snow-Cloud Deck (High Cirrus + Heavy Nimbostratus)
+          float cloudOpenings = 1.0;
+          if (elev > 0.004) {
+            // High-altitude wispy ice cirrus
+            vec2 highUV = d.xz / (elev + 0.18);
+            vec2 highWind = vec2(uTime * 0.012, -uTime * 0.006);
+            float highWarp = fbm2D(highUV * 0.45 + highWind * 0.5);
+            float cirrus = fbm2D(highUV * vec2(1.10, 0.65) + vec2(highWarp * 1.05) + highWind);
+            float cirrusMask = smoothstep(0.48, 0.84, cirrus) * smoothstep(0.02, 0.16, elev) * (1.0 - smoothstep(0.62, 0.96, elev));
+            vec3 cirrusCol = mix(vec3(0.20, 0.31, 0.44), vec3(0.58, 0.66, 0.76), pow(sunCos, 2.0));
+            col = mix(col, cirrusCol, cirrusMask * 0.42);
+
+            // Lower heavy snow-bearing stratocumulus / nimbostratus cloud deck
+            vec2 lowUV = d.xz / (elev + 0.11);
+            vec2 stormWind = vec2(uTime * 0.032, uTime * 0.011);
+            float stormWarp = fbm2D(lowUV * 0.42 + stormWind * 0.45);
+            float stormBase = fbm2D(lowUV * vec2(0.88, 0.68) + vec2(stormWarp * 0.85) + stormWind);
+            float stormBillow = fbm2D(lowUV * vec2(1.85, 1.35) + stormWind * 1.35);
+
+            // Sample slightly toward sun direction for realistic self-shadowed cloud volume
+            vec2 sunOffset = sXZ * 0.14;
+            float stormSunSample = fbm2D((lowUV + sunOffset) * vec2(0.88, 0.68) + vec2(stormWarp * 0.85) + stormWind);
+            float selfLit = clamp((stormBase - stormSunSample) * 3.4 + 0.48, 0.0, 1.0);
+
+            float stormDensity = smoothstep(0.32, 0.78, stormBase * 0.74 + stormBillow * 0.32);
+            float horizonFade = smoothstep(0.005, 0.09, elev);
+            stormDensity *= horizonFade;
+            cloudOpenings = 1.0 - stormDensity * 0.82;
+
+            // Thick cloud bellies are cool dark storm-slate; cloud edges catch silver polar twilight
+            vec3 cloudBelly = vec3(0.048, 0.092, 0.152);
+            vec3 cloudMid   = vec3(0.145, 0.228, 0.325);
+            vec3 silverRim  = mix(vec3(0.32, 0.44, 0.56), vec3(0.76, 0.82, 0.90), pow(sunCos, 2.4));
+
+            float edgeGlow = smoothstep(0.28, 0.62, stormDensity) * (1.0 - smoothstep(0.62, 0.92, stormDensity));
+            vec3 stormCol = mix(cloudBelly, cloudMid, clamp(selfLit * 0.75 + (1.0 - elev) * 0.25, 0.0, 1.0));
+            stormCol = mix(stormCol, silverRim, clamp(edgeGlow * (0.45 + 0.95 * pow(sunCos, 1.6)) + pow(sunCos, 5.0) * 0.45, 0.0, 0.88));
+
+            // Soft horizon aerial blend on distant cloud underside
+            stormCol = mix(horizonCol, stormCol, smoothstep(0.008, 0.16, elev));
+            col = mix(col, stormCol, stormDensity * 0.82);
+
+            // 4. Subtle Crepuscular Twilight Rays & Snow Virga descending from cloud breaks
+            float rayPattern = fbm2D(vec2(angle * 7.5 + uTime * 0.025, 1.7));
+            float godRays = smoothstep(0.46, 0.84, rayPattern) * pow(sunAzimuth, 1.4)
+              * smoothstep(0.0, 0.06, elev) * (1.0 - smoothstep(0.16, 0.44, elev));
+            col += vec3(0.32, 0.44, 0.58) * godRays * 0.24;
+          }
+
+          // Faint restrained polar aurora peeking only through clear upper sky breaks
+          float auroraBand = smoothstep(0.18, 0.40, elev) * (1.0 - smoothstep(0.52, 0.82, elev));
+          float aNoise = fbm2D(vec2(angle * 2.4 + uTime * 0.03, elev * 3.2 - uTime * 0.02));
+          float ribbon = sin(angle * 2.8 + aNoise * 3.6 + uTime * 0.12);
+          float auroraMask = pow(clamp(0.5 + 0.5 * ribbon, 0.0, 1.0), 3.4) * auroraBand * smoothstep(0.34, 0.78, aNoise) * cloudOpenings;
+          col += mix(vec3(0.07, 0.42, 0.56), vec3(0.14, 0.62, 0.58), smoothstep(0.20, 0.55, elev)) * auroraMask * 0.14;
+
+          // 5. Four Depth-Layered Photorealistic Alpine Ranges + Interleaved Snow-Squall Curtains
+          vec3 snowFogCol = mix(vec3(0.132, 0.222, 0.316), vec3(0.285, 0.365, 0.452), sunAzimuth * 0.78);
+          float eps = 0.007;
+
+          // Range 1 (Far Towering Glaciated Peaks)
+          float h1  = ridgedMountain(angle, 2.2, 1.1) * 0.185 - 0.012;
+          float h1R = ridgedMountain(angle + eps, 2.2, 1.1) * 0.185 - 0.012;
+          float m1  = 1.0 - smoothstep(h1 - 0.0022, h1 + 0.0042, elev);
+          vec3 c1   = shadeAlpineFace(angle, elev, h1, h1R, eps, sunSide, sunAzimuth, 0.62, snowFogCol, 5.0);
+          col = mix(col, c1, m1);
+
+          // Wind-blown spindrift plume lifting off the highest alpine crests
+          float crestPlume = exp(-pow((elev - h1 - 0.008) * 52.0, 2.0)) * smoothstep(0.06, 0.15, h1);
+          float plumeNoise = fbm2D(vec2(angle * 10.0 - uTime * 0.22, elev * 38.0));
+          col = mix(col, snowFogCol * 1.18, crestPlume * smoothstep(0.38, 0.82, plumeNoise) * 0.34);
+
+          // Distant drifting snow-squall curtain (virga) between Range 1 & Range 2
+          float squall1 = fbm2D(vec2(angle * 5.2 - uTime * 0.055, elev * 6.5 + uTime * 0.16));
+          float virga1  = smoothstep(0.36, 0.82, squall1) * (1.0 - smoothstep(0.06, 0.24, elev)) * smoothstep(-0.04, 0.02, elev);
+          col = mix(col, snowFogCol * 1.05, virga1 * 0.36);
+
+          // Range 2 (Mid-Far Jagged Snow-Striated Mountains)
+          float h2  = ridgedMountain(angle + 1.35, 3.4, 4.1) * 0.125 - 0.018;
+          float h2R = ridgedMountain(angle + 1.35 + eps, 3.4, 4.1) * 0.125 - 0.018;
+          float m2  = 1.0 - smoothstep(h2 - 0.0020, h2 + 0.0036, elev);
+          vec3 c2   = shadeAlpineFace(angle + 1.35, elev, h2, h2R, eps, sunSide, sunAzimuth, 0.42, snowFogCol, 7.5);
+          col = mix(col, c2, m2);
+
+          // Mid-ground snow-squall curtain drifting across glacial valleys
+          float squall2 = fbm2D(vec2(angle * 7.8 - uTime * 0.09, elev * 8.5 + uTime * 0.24));
+          float virga2  = smoothstep(0.38, 0.84, squall2) * (1.0 - smoothstep(0.03, 0.16, elev)) * smoothstep(-0.04, 0.01, elev);
+          col = mix(col, snowFogCol * 1.08, virga2 * 0.34);
+
+          // Range 3 (Near Glacial Foothills & Ice-Cliff Ridges)
+          float h3  = ridgedMountain(angle - 2.05, 4.8, 7.6) * 0.072 - 0.022;
+          float h3R = ridgedMountain(angle - 2.05 + eps, 4.8, 7.6) * 0.072 - 0.022;
+          float m3  = 1.0 - smoothstep(h3 - 0.0018, h3 + 0.0030, elev);
+          vec3 c3   = shadeAlpineFace(angle - 2.05, elev, h3, h3R, eps, sunSide, sunAzimuth, 0.28, snowFogCol, 10.5);
+          col = mix(col, c3, m3);
+
+          // Range 4 (Low Distant Sea-Ice Pressure Ridge Shelf framing the horizon)
+          float h4  = ridgedMountain(angle + 0.65, 7.5, 11.2) * 0.026 - 0.022;
+          float m4  = 1.0 - smoothstep(h4 - 0.0015, h4 + 0.0028, elev);
+          vec3 c4   = mix(vec3(0.075, 0.145, 0.225), snowFogCol, 0.62);
+          col = mix(col, c4, m4 * 0.85);
+
+          // 6. Thick Freezing Horizon Snow-Mist Band (joins ice floor seamlessly to mountains)
+          float mistBand = exp(-pow((elev + 0.006) * 10.0, 2.0));
+          float mistTexture = 0.72 + 0.28 * fbm2D(vec2(angle * 4.5 - uTime * 0.08, elev * 16.0));
+          col = mix(col, snowFogCol, mistBand * 0.72 * mistTexture);
+
+          vec3 mapped = toneMapACES(col * 1.08);
+          fragColor = vec4(pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+        }
+      `;
+
+      // =====================================================================
+      // 5A. KATABATIC GROUND MIST / SPINDRIFT LAYER (GLSL ES 3.00)
+      //     Translucent freezing air & low drifting snow mist skimming the ice
+      // =====================================================================
+      const MIST_VERTEX = `
+        precision highp float;
+
+        in vec3 position;
+        uniform mat4 modelMatrix;
+        uniform mat4 viewMatrix;
+        uniform mat4 projectionMatrix;
+
+        out vec3 vWorldPos;
+
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `;
+
+      const MIST_FRAGMENT = `
+        precision highp float;
+
+        in vec3 vWorldPos;
+        out vec4 fragColor;
+
+        uniform float uTime;
+        uniform vec3 uCameraPos;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.5);
+          return fract(p.x * p.y);
+        }
+
+        float vNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbmMist(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            s += vNoise(p) * a;
+            p = p * 2.02 + vec2(9.2, 13.7);
+            a *= 0.5;
+          }
+          return s;
+        }
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+          float dist = length(p);
+
+          // Keep the center around the ice sphere cleanly clear
+          float clearCore = smoothstep(1.35, 3.6, dist);
+          float outerFade = 1.0 - smoothstep(6.8, 12.8, dist);
+
+          // Wind-sheared spindrift wisps drifting gently across the frozen sheet
+          vec2 wind1 = vec2(uTime * 0.24, uTime * 0.07);
+          vec2 wind2 = vec2(uTime * 0.14, -uTime * 0.05);
+          float n1 = fbmMist(p * vec2(0.42, 0.85) - wind1);
+          float n2 = fbmMist(p * vec2(0.88, 1.55) - wind2 + vec2(n1 * 0.9));
+          float wisps = smoothstep(0.36, 0.86, n1 * 0.58 + n2 * 0.52);
+
+          // Soft Mie illumination from low polar key light
+          vec3 viewDir = normalize(vWorldPos - uCameraPos);
+          vec3 sunDir = normalize(vec3(-0.22, 0.26, 0.94));
+          float forwardScatter = pow(max(dot(viewDir, sunDir), 0.0), 4.0);
+
+          // Fade smoothly when looking straight down so the plane never reads as flat
+          float viewGrazing = smoothstep(0.02, 0.30, abs(viewDir.y));
+
+          vec3 mistCol = mix(vec3(0.50, 0.67, 0.82), vec3(0.80, 0.89, 0.98), forwardScatter * 0.72);
+          float alpha = wisps * clearCore * outerFade * viewGrazing * (0.15 + 0.10 * forwardScatter);
+
+          if (alpha < 0.002) discard;
+          fragColor = vec4(mistCol, alpha);
+        }
+      `;
+
+      // =====================================================================
+      // 5B. REALISTIC VERY MICRO-SNOWFLAKES & DIAMOND DUST (GLSL ES 3.00)
+      //     Dual-population sub-zero ice crystals: ultra-fine hexagonal
+      //     platelets ("diamond dust") with light glints + 6-arm micro-dendrites
+      // =====================================================================
+      const SNOW_VERTEX = `
+        precision highp float;
+
+        in vec3 position;
+        in vec3 aSeed;   // x: fall speed, y: wind phase, z: flake size
+        in vec3 aExtra;  // x: crystal type, y: spin rate, z: glint phase
+
+        uniform mat4 modelMatrix;
+        uniform mat4 viewMatrix;
+        uniform mat4 projectionMatrix;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform vec3 uCameraPos;
+
+        out float vAlpha;
+        out float vAngle;
+        out float vType;
+        out float vGlint;
+        out float vSizePx;
+
+        void main() {
+          vec3 p = position;
+
+          // Realistic slow gravity proportional to crystal mass + gentle arctic breeze
+          float sizeFactor = aSeed.z;
+          float fallSpeed = 0.045 + sizeFactor * 0.125 + aSeed.x * 0.045;
+          float phase = aSeed.y * 6.2831853;
+
+          // Seamless wrapping 3D volume around the ice scene
+          float boxW = 15.0;
+          float boxH = 5.6;
+          p.y = mod(p.y - uTime * fallSpeed + 0.98, boxH) - 0.98;
+          p.x = mod(p.x + uTime * (0.14 + 0.10 * aSeed.x) + boxW * 0.5, boxW) - boxW * 0.5;
+          p.z = mod(p.z + uTime * (0.045 + 0.04 * aSeed.y) + boxW * 0.5, boxW) - boxW * 0.5;
+
+          // Layered air-turbulence eddies (swirling micro-currents)
+          float swirl1 = sin(uTime * 0.55 + p.y * 1.35 + phase);
+          float swirl2 = cos(uTime * 0.42 + p.x * 0.95 - phase * 1.4);
+          float swirl3 = sin(uTime * 0.78 + p.z * 1.15 + phase * 0.7);
+          p.x += (swirl1 * 0.18 + swirl3 * 0.07);
+          p.z += (swirl2 * 0.18 - swirl1 * 0.06);
+          p.y += sin(uTime * 0.65 + phase * 1.7) * 0.045;
+
+          vec4 worldPos = modelMatrix * vec4(p, 1.0);
+          vec4 mvPos = viewMatrix * worldPos;
+          gl_Position = projectionMatrix * mvPos;
+
+          float camDist = max(-mvPos.z, 0.25);
+
+          // Very micro physical flake size (0.9px diamond dust up to ~4.6px close micro-flakes)
+          float baseScale = mix(3.4, 11.2, sizeFactor * sizeFactor);
+          float ptSize = clamp((baseScale * uPixelRatio) / camDist, 1.15, 6.2 * uPixelRatio);
+          gl_PointSize = ptSize;
+          vSizePx = ptSize / max(uPixelRatio, 1.0);
+
+          // Per-flake tumbling rotation
+          vAngle = aExtra.z * 6.2831853 + uTime * (aExtra.y * 2.2 - 1.1);
+          vType  = aExtra.x;
+
+          // Realistic diamond-dust specular sparkle when tumbling crystal catches polar light
+          vec3 toFlake = normalize(worldPos.xyz - uCameraPos);
+          vec3 sunDir  = normalize(vec3(-0.22, 0.30, 0.93));
+          float lightAlign = 0.45 + 0.55 * max(dot(toFlake, sunDir), 0.0);
+          float tumbleFlash = pow(max(sin(uTime * (2.4 + aExtra.y * 4.5) + aExtra.z * 37.0), 0.0), 14.0);
+          vGlint = tumbleFlash * lightAlign * (1.0 - sizeFactor * 0.35);
+
+          // Smooth spatial fades: floor contact, top ceiling, camera near clip, & sphere interior
+          float heightFade = smoothstep(-0.96, -0.52, p.y) * (1.0 - smoothstep(3.8, 4.6, p.y));
+          float sphereClear = smoothstep(1.08, 1.48, length(worldPos.xyz));
+          float nearFade = smoothstep(0.45, 1.25, camDist);
+          float farFade  = 1.0 - smoothstep(6.2, 11.5, camDist);
+
+          vAlpha = heightFade * sphereClear * nearFade * farFade * (0.28 + 0.48 * sizeFactor);
+        }
+      `;
+
+      const SNOW_FRAGMENT = `
+        precision highp float;
+
+        in float vAlpha;
+        in float vAngle;
+        in float vType;
+        in float vGlint;
+        in float vSizePx;
+
+        out vec4 fragColor;
+
+        void main() {
+          vec2 uv = (gl_PointCoord - 0.5) * 2.0;
+          float r = length(uv);
+          if (r > 1.0) discard;
+
+          // Rotate crystal smoothly as it tumbles in the cold breeze
+          float c = cos(vAngle);
+          float s = sin(vAngle);
+          vec2 p = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
+
+          // Fold into 6-fold hexagonal crystal symmetry (60-degree sector)
+          float ang = atan(p.y, p.x);
+          float sector = 1.04719755; // PI / 3
+          float a = abs(mod(ang + sector * 0.5, sector) - sector * 0.5);
+          vec2 q = vec2(cos(a), sin(a)) * r;
+
+          // 1. Hexagonal ice platelet SDF (sharp natural micro-crystal)
+          float hexDist = max(q.x * 0.8660254 + q.y * 0.5, q.y);
+          float platelet = 1.0 - smoothstep(0.42, 0.72, hexDist);
+
+          // 2. Delicate 6-arm stellar micro-dendrite with tiny crystalline side-barbs
+          float armMain = 1.0 - smoothstep(0.06, 0.16, q.y) * smoothstep(0.18, 0.88, q.x);
+          armMain *= (1.0 - smoothstep(0.68, 0.94, q.x));
+          // Fine angled side-branches along each arm
+          float barbCoord = abs((q.x - 0.42) * 0.58 - q.y * 0.82);
+          float barb = (1.0 - smoothstep(0.04, 0.13, barbCoord))
+            * smoothstep(0.24, 0.44, q.x)
+            * (1.0 - smoothstep(0.62, 0.82, q.x));
+          float coreHex = 1.0 - smoothstep(0.18, 0.34, hexDist);
+          float dendrite = clamp(max(coreHex, max(armMain, barb * 0.85)), 0.0, 1.0);
+
+          // Soft sub-pixel Gaussian speck for ultra-tiny distant micro-flakes (prevents aliasing)
+          float softSpeck = exp(-r * r * 4.8);
+
+          // Blend crystal geometry smoothly based on screen pixel size & crystal type
+          float detailFactor = smoothstep(1.8, 3.6, vSizePx);
+          float crystalShape = mix(platelet, dendrite, step(0.45, vType));
+          float shape = mix(softSpeck, mix(softSpeck * 0.45, crystalShape, 0.82), detailFactor);
+
+          // Natural sub-zero ice coloration + crisp crystalline sun glint
+          vec3 iceBase  = mix(vec3(0.76, 0.88, 0.98), vec3(0.92, 0.97, 1.00), shape);
+          vec3 glintCol = vec3(1.15, 1.28, 1.42) * vGlint * exp(-r * r * 6.0);
+          vec3 col = iceBase + glintCol;
+
+          float alpha = clamp(shape * vAlpha + vGlint * exp(-r * r * 5.0) * vAlpha * 1.4, 0.0, 0.92);
+          if (alpha < 0.008) discard;
+
+          fragColor = vec4(col, alpha);
+        }
+      `;
+
+      // =====================================================================
+      // 5C. REALISTIC SKY-TO-GROUND FALLING SNOWFALL (GLSL ES 3.00)
+      //     Heavier, multi-layered arctic snowfall descending from high in the
+      //     polar storm sky with sweeping gusts, natural flutter, wind-tilted
+      //     snow streaks, twilight scattering, and soft near-camera bokeh
+      // =====================================================================
+      const FALLING_SNOW_VERTEX = `
+        precision highp float;
+
+        in vec3 position;
+        in vec4 aFlake; // x: size (0..1), y: flutter phase, z: speed/wind variance, w: morphology & spin
+
+        uniform mat4 modelMatrix;
+        uniform mat4 viewMatrix;
+        uniform mat4 projectionMatrix;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform vec3 uCameraPos;
+
+        out float vAlpha;
+        out float vAngle;
+        out float vStyle;
+        out float vBlur;
+        out float vStreak;
+        out vec3 vTint;
+
+        void main() {
+          float sizeN = aFlake.x;
+          float phase = aFlake.y * 6.2831853;
+
+          // Wide atmospheric snow column spanning from the ice sheet (y = -1.0) high into the storm sky (y = 14.5)
+          float boxW = 30.0;
+          float boxH = 15.5;
+
+          // Natural terminal fall speed: fuller snow aggregates descend steadily while fine crystals drift
+          float fallSpeed = mix(0.56, 1.38, sizeN * 0.62 + aFlake.z * 0.38);
+          float baseWindX = 0.68 + aFlake.z * 0.34;
+          float baseWindZ = 0.18 + aFlake.y * 0.10;
+
+          // Continuous wrapping descent from polar cloud deck down to the ice floor
+          vec3 p = position;
+          p.y = mod(p.y - uTime * fallSpeed + 1.0, boxH) - 1.0;
+          p.x = mod(p.x + uTime * baseWindX + boxW * 0.5, boxW) - boxW * 0.5;
+          p.z = mod(p.z + uTime * baseWindZ + boxW * 0.5, boxW) - boxW * 0.5;
+
+          // Coherent sweeping snow-squall gusts layered with individual aerodynamic fluttering
+          float squallWave = sin(uTime * 0.34 + p.y * 0.16 + p.z * 0.11);
+          float gustX = squallWave * 0.85 + sin(uTime * 0.72 + p.z * 0.22) * 0.26;
+          float gustZ = cos(uTime * 0.27 + p.y * 0.14) * 0.38;
+
+          float flutterFreq = 1.25 + aFlake.w * 1.55;
+          float flutterAmp  = mix(0.24, 0.10, sizeN);
+          p.x += gustX + sin(uTime * flutterFreq + phase + p.y * 0.85) * flutterAmp;
+          p.z += gustZ + cos(uTime * (flutterFreq * 0.86) - phase + p.y * 0.72) * flutterAmp;
+
+          vec4 worldPos = modelMatrix * vec4(p, 1.0);
+          vec4 mvPos = viewMatrix * worldPos;
+          gl_Position = projectionMatrix * mvPos;
+
+          float camDist = max(-mvPos.z, 0.25);
+
+          // Perspective-accurate snowflake sizing with soft bokeh enlargement near the lens
+          float worldRadius = mix(0.015, 0.048, sizeN * sizeN);
+          float pxSize = (worldRadius * 540.0 * uPixelRatio) / camDist;
+          gl_PointSize = clamp(pxSize, 1.45 * uPixelRatio, 20.0 * uPixelRatio);
+
+          // Depth-of-field blur for foreground flakes + atmospheric softening in the distance
+          float nearBokeh = 1.0 - smoothstep(0.65, 2.05, camDist);
+          vBlur   = clamp(nearBokeh * 0.88 + smoothstep(9.5, 18.0, camDist) * 0.38, 0.0, 1.0);
+          vAngle  = aFlake.y * 6.2831853 + uTime * (aFlake.w * 2.1 - 1.05);
+          vStyle  = aFlake.w;
+          // Subtle motion streak elongation during stronger gusts for faster flakes
+          vStreak = clamp((fallSpeed - 0.65) * 0.35 + max(squallWave, 0.0) * 0.22, 0.0, 0.38) * (1.0 - nearBokeh * 0.7);
+
+          // Polar twilight illumination: bright silver-white forward-scatter, cool blue-white in cloud shadow
+          vec3 viewDir = normalize(worldPos.xyz - uCameraPos);
+          vec3 sunDir  = normalize(vec3(-0.22, 0.26, 0.94));
+          float forwardScatter = pow(max(dot(viewDir, sunDir), 0.0), 3.0);
+          float skyHeightGlow  = smoothstep(-0.8, 7.5, p.y);
+          vTint = mix(
+            vec3(0.68, 0.80, 0.93),
+            vec3(0.98, 0.99, 1.03),
+            clamp(0.46 + forwardScatter * 0.44 + skyHeightGlow * 0.16, 0.0, 1.0)
+          );
+
+          // Seamless spatial fades: floor contact, sky ceiling, outer wrap, near lens, and solid ice sphere
+          float floorFade   = smoothstep(-0.99, -0.74, p.y);
+          float skyFade     = 1.0 - smoothstep(12.2, 14.4, p.y);
+          float radialFade  = 1.0 - smoothstep(11.0, 14.8, length(p.xz));
+          float sphereClear = smoothstep(1.04, 1.24, length(worldPos.xyz));
+          float nearClip    = smoothstep(0.32, 0.92, camDist);
+          float farFade     = 1.0 - smoothstep(11.5, 19.5, camDist);
+          float bokehAtten  = mix(1.0, 0.42, nearBokeh);
+
+          vAlpha = floorFade * skyFade * radialFade * sphereClear * nearClip * farFade * bokehAtten * mix(0.48, 0.92, sizeN);
+        }
+      `;
+
+      const FALLING_SNOW_FRAGMENT = `
+        precision highp float;
+
+        in float vAlpha;
+        in float vAngle;
+        in float vStyle;
+        in float vBlur;
+        in float vStreak;
+        in vec3 vTint;
+
+        out vec4 fragColor;
+
+        void main() {
+          vec2 uv = (gl_PointCoord - 0.5) * 2.0;
+
+          // Subtle diagonal motion-blur compression aligned with falling wind slant
+          float tilt = 0.42;
+          float ct = cos(tilt);
+          float st = sin(tilt);
+          vec2 uvTilt = vec2(ct * uv.x - st * uv.y, st * uv.x + ct * uv.y);
+          uvTilt.x *= (1.0 + vStreak * 1.15);
+          uvTilt.y *= (1.0 - vStreak * 0.25);
+
+          float r = length(uvTilt);
+          if (r > 1.0) discard;
+
+          float c = cos(vAngle);
+          float s = sin(vAngle);
+          vec2 p = vec2(c * uvTilt.x - s * uvTilt.y, s * uvTilt.x + c * uvTilt.y);
+
+          // 1. Soft organic snow aggregate / fluffy winter clump
+          float l1 = exp(-dot(p - vec2( 0.16,  0.10), p - vec2( 0.16,  0.10)) * 5.2);
+          float l2 = exp(-dot(p - vec2(-0.18,  0.08), p - vec2(-0.18,  0.08)) * 5.8);
+          float l3 = exp(-dot(p - vec2( 0.02, -0.17), p - vec2( 0.02, -0.17)) * 5.4);
+          float clump = clamp((l1 + l2 + l3) * 0.65, 0.0, 1.0) * (1.0 - smoothstep(0.68, 1.0, r));
+
+          // 2. Feathered 6-arm stellar snowflake
+          vec2 safeP = p + vec2(1e-5, 0.0);
+          float ang = atan(safeP.y, safeP.x);
+          float sector = 1.04719755; // PI / 3
+          float a = abs(mod(ang + sector * 0.5, sector) - sector * 0.5);
+          vec2 q = vec2(cos(a), sin(a)) * r;
+
+          float arm = (1.0 - smoothstep(0.08, 0.24, q.y)) * (1.0 - smoothstep(0.58, 0.92, q.x));
+          float branchCoord = abs((q.x - 0.40) * 0.58 - q.y * 0.82);
+          float branch = (1.0 - smoothstep(0.05, 0.17, branchCoord))
+            * smoothstep(0.20, 0.42, q.x)
+            * (1.0 - smoothstep(0.58, 0.84, q.x));
+          float core = exp(-r * r * 6.2);
+          float star = clamp(max(core, max(arm * 0.90, branch * 0.74)), 0.0, 1.0);
+
+          // 3. Soft circular bokeh disc for out-of-focus foreground / distant flakes
+          float bokehDisc = (1.0 - smoothstep(0.35, 0.98, r)) * (0.74 + 0.26 * exp(-r * r * 2.2));
+
+          float flakeShape = mix(clump, star, smoothstep(0.45, 0.78, vStyle));
+          float finalShape = mix(flakeShape, bokehDisc, vBlur);
+
+          vec3 col = vTint * (0.92 + 0.16 * finalShape);
+          float alpha = finalShape * vAlpha;
+          if (alpha < 0.006) discard;
+
+          fragColor = vec4(col, alpha);
+        }
+      `;
+
+      // =====================================================================
+      // 6. PROCEDURAL 3D GLACIAL FJORD & CRYSTAL ICE FORMATION BUILDER
+      //    Generates sculpted cathedral icebergs, fractured sea-ice pressure
+      //    shards, and calved ice rocks batched into a single BufferGeometry
+      // =====================================================================
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function buildArcticFjordGeometry() {
+        const rand = mulberry32(42191);
+        const positions = [];
+        const normals = [];
+
+        const vA = new THREE.Vector3();
+        const vB = new THREE.Vector3();
+        const vC = new THREE.Vector3();
+        const e1 = new THREE.Vector3();
+        const e2 = new THREE.Vector3();
+        const faceN = new THREE.Vector3();
+        const rotMat = new THREE.Matrix4();
+        const euler = new THREE.Euler();
+
+        // Adds a single sculpted, plane-cleaved ice formation into the merged arrays
+        function addFormation(cfg) {
+          const geo = new THREE.IcosahedronGeometry(1.0, cfg.detail);
+          const posAttr = geo.attributes.position;
+
+          // Build random cleavage planes to carve authentic glacial facets
+          const planes = [];
+          for (let p = 0; p < cfg.cleaves; p++) {
+            const theta = rand() * Math.PI * 2;
+            const phi = 0.22 + rand() * 1.15;
+            const nx = Math.sin(phi) * Math.cos(theta);
+            const ny = Math.cos(phi);
+            const nz = Math.sin(phi) * Math.sin(theta);
+            planes.push({
+              n: new THREE.Vector3(nx, ny, nz).normalize(),
+              d: 0.42 + rand() * 0.46
+            });
+          }
+
+          const seedX = rand() * 17.3;
+          const seedY = rand() * 11.7;
+          const seedZ = rand() * 23.1;
+
+          // Sculpt vertex positions in local space
+          const tmp = new THREE.Vector3();
+          for (let i = 0; i < posAttr.count; i++) {
+            tmp.fromBufferAttribute(posAttr, i);
+
+            // Multi-plane glacial cleavage for faceted crystal walls
+            for (let p = 0; p < planes.length; p++) {
+              const dist = tmp.dot(planes[p].n);
+              if (dist > planes[p].d) {
+                tmp.addScaledVector(planes[p].n, -(dist - planes[p].d) * 0.86);
+              }
+            }
+
+            // Organic glacial fracture undulation
+            const ridge =
+              Math.sin(tmp.x * 3.1 + seedX) * Math.cos(tmp.z * 2.9 + seedZ) * 0.14 +
+              Math.sin(tmp.y * 4.4 + seedY + tmp.x * 2.1) * 0.08;
+            tmp.multiplyScalar(1.0 + ridge * cfg.roughness);
+
+            // Taper upper peak for towering icebergs or flatten tabular slabs
+            if (cfg.taper > 0.0 && tmp.y > 0.0) {
+              const shrink = 1.0 - tmp.y * cfg.taper;
+              tmp.x *= Math.max(shrink, 0.22);
+              tmp.z *= Math.max(shrink, 0.22);
+            }
+
+            // Non-uniform scale
+            tmp.x *= cfg.sx;
+            tmp.y *= cfg.sy;
+            tmp.z *= cfg.sz;
+
+            posAttr.setXYZ(i, tmp.x, tmp.y, tmp.z);
+          }
+
+          // Recompute smooth vertex normals before world transform
+          geo.computeVertexNormals();
+          const normAttr = geo.attributes.normal;
+
+          euler.set(cfg.rx, cfg.ry, cfg.rz, 'YXZ');
+          rotMat.makeRotationFromEuler(euler);
+          const normalMat = new THREE.Matrix3().getNormalMatrix(rotMat);
+
+          const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+          const pArr = nonIndexed.attributes.position;
+          const nArr = nonIndexed.attributes.normal;
+
+          for (let i = 0; i < pArr.count; i += 3) {
+            vA.fromBufferAttribute(pArr, i).applyMatrix4(rotMat);
+            vB.fromBufferAttribute(pArr, i + 1).applyMatrix4(rotMat);
+            vC.fromBufferAttribute(pArr, i + 2).applyMatrix4(rotMat);
+
+            vA.x += cfg.x; vA.y += cfg.y; vA.z += cfg.z;
+            vB.x += cfg.x; vB.y += cfg.y; vB.z += cfg.z;
+            vC.x += cfg.x; vC.y += cfg.y; vC.z += cfg.z;
+
+            // Blend smooth vertex normals with crisp face normal for realistic fractured ice facets
+            e1.subVectors(vB, vA);
+            e2.subVectors(vC, vA);
+            faceN.crossVectors(e1, e2).normalize();
+
+            const verts = [vA, vB, vC];
+            for (let k = 0; k < 3; k++) {
+              positions.push(verts[k].x, verts[k].y, verts[k].z);
+              tmp.fromBufferAttribute(nArr, i + k).applyMatrix3(normalMat).normalize();
+              tmp.lerp(faceN, cfg.facetMix).normalize();
+              normals.push(tmp.x, tmp.y, tmp.z);
+            }
+          }
+
+          geo.dispose();
+          if (nonIndexed !== geo) nonIndexed.dispose();
+        }
+
+        // 1. Towering Cathedral Icebergs & Glacial Cliffs framing the far horizon (outside max zoom radius 8.5)
+        const bergs = [
+          { angle: -2.42, radius: 16.5, sx: 3.4, sy: 6.2, sz: 2.6, taper: 0.48, cleaves: 6 },
+          { angle: -1.78, radius: 18.2, sx: 4.2, sy: 5.4, sz: 3.0, taper: 0.32, cleaves: 5 },
+          { angle: -1.10, radius: 15.6, sx: 2.8, sy: 4.8, sz: 2.4, taper: 0.52, cleaves: 6 },
+          { angle: -0.45, radius: 19.0, sx: 4.5, sy: 6.8, sz: 3.1, taper: 0.44, cleaves: 7 },
+          { angle:  0.52, radius: 18.6, sx: 3.8, sy: 5.8, sz: 2.9, taper: 0.40, cleaves: 6 },
+          { angle:  1.18, radius: 15.8, sx: 3.1, sy: 5.1, sz: 2.5, taper: 0.50, cleaves: 6 },
+          { angle:  1.88, radius: 17.8, sx: 4.4, sy: 6.4, sz: 3.2, taper: 0.36, cleaves: 6 },
+          { angle:  2.55, radius: 16.2, sx: 3.6, sy: 5.5, sz: 2.7, taper: 0.46, cleaves: 5 },
+          { angle:  3.05, radius: 19.4, sx: 4.8, sy: 7.2, sz: 3.4, taper: 0.42, cleaves: 7 }
+        ];
+
+        bergs.forEach((b) => {
+          addFormation({
+            x: Math.sin(b.angle) * b.radius,
+            y: -1.0 + b.sy * 0.24,
+            z: Math.cos(b.angle) * b.radius,
+            sx: b.sx,
+            sy: b.sy,
+            sz: b.sz,
+            rx: (rand() - 0.5) * 0.18,
+            ry: rand() * Math.PI * 2,
+            rz: (rand() - 0.5) * 0.16,
+            detail: 2,
+            cleaves: b.cleaves,
+            roughness: 0.85,
+            taper: b.taper,
+            facetMix: 0.42
+          });
+        });
+
+        // 2. Mid-Far Tilted Fractured Sea-Ice Pressure Ridge Shards
+        for (let i = 0; i < 16; i++) {
+          const angle = (i / 16) * Math.PI * 2 + (rand() - 0.5) * 0.28;
+          // Keep direct front camera corridor slightly open
+          if (Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) < 0.30) continue;
+          const radius = 9.4 + rand() * 4.4;
+          const sy = 1.15 + rand() * 1.55;
+          addFormation({
+            x: Math.sin(angle) * radius,
+            y: -1.0 + sy * 0.22,
+            z: Math.cos(angle) * radius,
+            sx: 0.75 + rand() * 1.15,
+            sy: sy,
+            sz: 0.28 + rand() * 0.45,
+            rx: (rand() - 0.5) * 0.52,
+            ry: rand() * Math.PI * 2,
+            rz: (rand() - 0.5) * 0.58,
+            detail: 2,
+            cleaves: 4,
+            roughness: 0.65,
+            taper: 0.35,
+            facetMix: 0.35
+          });
+        }
+
+        // 3. Mid-Ground Calved Ice Crystal Rocks embedded naturally in the ice sheet
+        for (let i = 0; i < 26; i++) {
+          const angle = rand() * Math.PI * 2;
+          const frontAngle = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
+          if (frontAngle < 0.42) continue; // Keep default front sightline to sphere unobstructed
+          const radius = 4.2 + rand() * 5.2;
+          const sy = 0.24 + rand() * 0.58;
+          addFormation({
+            x: Math.sin(angle) * radius,
+            y: -1.0 + sy * 0.26,
+            z: Math.cos(angle) * radius,
+            sx: 0.30 + rand() * 0.58,
+            sy: sy,
+            sz: 0.26 + rand() * 0.52,
+            rx: (rand() - 0.5) * 0.45,
+            ry: rand() * Math.PI * 2,
+            rz: (rand() - 0.5) * 0.45,
+            detail: 2,
+            cleaves: 5,
+            roughness: 0.55,
+            taper: 0.22,
+            facetMix: 0.28
+          });
+        }
+
+        const merged = new THREE.BufferGeometry();
+        merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        return merged;
+      }
+
+      // =====================================================================
+      // 7. CUSTOM RESPONSIVE ORBIT / PAN / ZOOM CONTROLLER
+      // =====================================================================
+      class CameraController {
+        constructor(camera, domElement) {
+          this.camera = camera;
+          this.domElement = domElement;
+
+          this.defaultTarget = new THREE.Vector3(0, -0.05, 0);
+          this.defaultSpherical = { radius: 3.35, theta: 0.04, phi: 1.44 };
+
+          this.target = this.defaultTarget.clone();
+          this.desiredTarget = this.defaultTarget.clone();
+
+          this.spherical = { ...this.defaultSpherical };
+          this.desiredSpherical = { ...this.defaultSpherical };
+
+          this.isDragging = false;
+          this.dragMode = 'orbit';
+          this.lastPointer = { x: 0, y: 0 };
+          this.activePointers = new Map();
+          this.lastPinchDist = 0;
+          this.lastPinchCenter = { x: 0, y: 0 };
+
+          this._bindEvents();
+          this.update(1.0);
+        }
+
+        reset() {
+          this.desiredTarget.copy(this.defaultTarget);
+          this.desiredSpherical = { ...this.defaultSpherical };
+        }
+
+        _bindEvents() {
+          const el = this.domElement;
+
+          el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+          el.addEventListener('pointerdown', (e) => {
+            el.setPointerCapture(e.pointerId);
+            this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (this.activePointers.size === 1) {
+              this.isDragging = true;
+              this.dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+              this.lastPointer = { x: e.clientX, y: e.clientY };
+            } else if (this.activePointers.size === 2) {
+              const pts = Array.from(this.activePointers.values());
+              this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+              this.lastPinchCenter = {
+                x: (pts[0].x + pts[1].x) * 0.5,
+                y: (pts[0].y + pts[1].y) * 0.5
+              };
+            }
+          });
+
+          el.addEventListener('pointermove', (e) => {
+            if (!this.activePointers.has(e.pointerId)) return;
+            this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (this.activePointers.size === 1 && this.isDragging) {
+              const dx = e.clientX - this.lastPointer.x;
+              const dy = e.clientY - this.lastPointer.y;
+              this.lastPointer = { x: e.clientX, y: e.clientY };
+
+              if (this.dragMode === 'orbit') {
+                this.desiredSpherical.theta -= dx * 0.0065;
+                this.desiredSpherical.phi = THREE.MathUtils.clamp(
+                  this.desiredSpherical.phi - dy * 0.0065,
+                  0.14,
+                  Math.PI * 0.5 - 0.03
+                );
+              } else {
+                this._pan(dx, dy);
+              }
+            } else if (this.activePointers.size === 2) {
+              const pts = Array.from(this.activePointers.values());
+              const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+              const center = {
+                x: (pts[0].x + pts[1].x) * 0.5,
+                y: (pts[0].y + pts[1].y) * 0.5
+              };
+
+              if (this.lastPinchDist > 0) {
+                const zoomScale = this.lastPinchDist / Math.max(dist, 1);
+                this.desiredSpherical.radius = THREE.MathUtils.clamp(
+                  this.desiredSpherical.radius * zoomScale,
+                  1.55,
+                  8.5
+                );
+              }
+              this._pan(center.x - this.lastPinchCenter.x, center.y - this.lastPinchCenter.y);
+              this.lastPinchDist = dist;
+              this.lastPinchCenter = center;
+            }
+          });
+
+          const endPointer = (e) => {
+            this.activePointers.delete(e.pointerId);
+            if (this.activePointers.size < 2) this.lastPinchDist = 0;
+            if (this.activePointers.size === 0) this.isDragging = false;
+            if (this.activePointers.size === 1) {
+              const pt = Array.from(this.activePointers.values())[0];
+              this.lastPointer = { x: pt.x, y: pt.y };
+            }
+          };
+
+          el.addEventListener('pointerup', endPointer);
+          el.addEventListener('pointercancel', endPointer);
+
+          el.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const factor = e.deltaY > 0 ? 1.07 : 0.93;
+            this.desiredSpherical.radius = THREE.MathUtils.clamp(
+              this.desiredSpherical.radius * factor,
+              1.55,
+              8.5
+            );
+          }, { passive: false });
+        }
+
+        _pan(dx, dy) {
+          const panSpeed = this.desiredSpherical.radius * 0.0014;
+          const forward = new THREE.Vector3();
+          this.camera.getWorldDirection(forward);
+          const right = new THREE.Vector3().crossVectors(forward, this.camera.up).normalize();
+          const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+
+          this.desiredTarget.addScaledVector(right, -dx * panSpeed);
+          this.desiredTarget.addScaledVector(up, dy * panSpeed);
+
+          this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -2.0, 2.0);
+          this.desiredTarget.y = THREE.MathUtils.clamp(this.desiredTarget.y, -0.85, 1.5);
+          this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -2.0, 2.0);
+        }
+
+        update(damping = 0.12) {
+          this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * damping;
+          this.spherical.theta  += (this.desiredSpherical.theta  - this.spherical.theta)  * damping;
+          this.spherical.phi    += (this.desiredSpherical.phi    - this.spherical.phi)    * damping;
+          this.target.lerp(this.desiredTarget, damping);
+
+          const sinPhi = Math.sin(this.spherical.phi);
+          const x = this.spherical.radius * sinPhi * Math.sin(this.spherical.theta);
+          const y = this.spherical.radius * Math.cos(this.spherical.phi);
+          const z = this.spherical.radius * sinPhi * Math.cos(this.spherical.theta);
+
+          this.camera.position.set(
+            this.target.x + x,
+            Math.max(this.target.y + y, -0.82),
+            this.target.z + z
+          );
+          this.camera.lookAt(this.target);
+        }
+      }
+
+      // =====================================================================
+      // 8. SCENE INITIALIZATION, UI BINDINGS & ANIMATION LOOP
+      // =====================================================================
+      let renderer, scene, camera, controller;
+      let iceMesh, iceUniforms, snowUniforms, fallingSnowUniforms;
+      let sceneReady = false;
+      let loaderStartTime = null;
+      const LOADER_DURATION_MS = 4500;
+      const normalToWorld = new THREE.Matrix3();
+      const worldToObj = new THREE.Matrix3();
+
+      function setLoaderProgress(pct, labelText) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        const bar = document.getElementById('loader-bar');
+        const pctEl = document.getElementById('loader-percent');
+        const lblEl = document.getElementById('loader-status-label');
+        if (bar) bar.style.width = clamped + '%';
+        if (pctEl) pctEl.textContent = clamped + '%';
+        if (lblEl && labelText) lblEl.textContent = labelText;
+      }
+
+      function dismissLoader() {
+        const loader = document.getElementById('ice-loader');
+        const sceneReveal = document.getElementById('scene-reveal');
+        if (!loader || loader.classList.contains('is-done')) return;
+        setLoaderProgress(100, 'Ready');
+        requestAnimationFrame(() => {
+          loader.classList.add('is-done');
+          if (sceneReveal) {
+            // Slight overlap so the ice sphere and fjord smoothly emerge as the loader dissolves
+            window.setTimeout(() => {
+              sceneReveal.classList.add('is-visible');
+            }, 90);
+          }
+          window.setTimeout(() => {
+            if (loader && loader.parentNode) {
+              loader.parentNode.removeChild(loader);
+            }
+          }, 1000);
+        });
+      }
+
+      function updateLoaderSequence(now) {
+        const loader = document.getElementById('ice-loader');
+        if (!loader || loader.classList.contains('is-done')) return;
+        if (loaderStartTime === null) loaderStartTime = now || performance.now();
+
+        const elapsed = (now || performance.now()) - loaderStartTime;
+        const t = Math.min(elapsed / LOADER_DURATION_MS, 1);
+        const eased = 1 - Math.pow(1 - t, 2.2);
+
+        let stageLabel = 'Crystallizing';
+        if (t >= 0.78) stageLabel = 'Freezing Air';
+        else if (t >= 0.45) stageLabel = 'Compiling Shaders';
+        else if (t >= 0.16) stageLabel = 'Building Lattice';
+
+        setLoaderProgress(eased * 100, stageLabel);
+
+        if (t >= 1) {
+          dismissLoader();
+        }
+      }
+
+      function updateColorRampPreviews() {
+        const p10 = (parseFloat(document.getElementById('uRamp1Pos0').value) * 100).toFixed(1);
+        const p11 = (parseFloat(document.getElementById('uRamp1Pos1').value) * 100).toFixed(1);
+        const v10 = Math.round(Math.pow(parseFloat(document.getElementById('uRamp1Val0').value), 1 / 2.2) * 255);
+        const v11 = Math.round(Math.pow(parseFloat(document.getElementById('uRamp1Val1').value), 1 / 2.2) * 255);
+        const bar1 = document.getElementById('ramp1-preview');
+        if (bar1) {
+          bar1.style.background = `linear-gradient(90deg, rgb(${v10},${v10},${v10}) ${p10}%, rgb(${v11},${v11},${v11}) ${p11}%)`;
+        }
+
+        const p20 = (parseFloat(document.getElementById('uRamp2Pos0').value) * 100).toFixed(1);
+        const p21 = (parseFloat(document.getElementById('uRamp2Pos1').value) * 100).toFixed(1);
+        const bar2 = document.getElementById('ramp2-preview');
+        if (bar2) {
+          bar2.style.background = `linear-gradient(90deg, #000000 ${p20}%, #ffffff ${p21}%)`;
+        }
+      }
+
+      function initScene() {
+        const canvas = document.getElementById('webgl-canvas');
+
+        const gl = canvas.getContext('webgl2', {
+          antialias: true,
+          alpha: false,
+          powerPreference: 'high-performance'
+        });
+
+        if (!gl) {
+          showToast('WebGL 2 is required to run the GLSL ES 3.00 procedural ice shader, but your browser or GPU context does not support WebGL 2.');
+          return false;
+        }
+
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          context: gl,
+          antialias: true
+        });
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+        // Configure atmospheric FogExp2 and matching scene background / renderer clear color
+        const fogHex = 0xaac8dc;
+        renderer.setClearColor(fogHex, 1);
+
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(fogHex, BLENDER_DEFAULTS.uFogDensity);
+        scene.background = new THREE.Color(fogHex);
+
+        camera = new THREE.PerspectiveCamera(
+          38,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          70
+        );
+
+        controller = new CameraController(camera, canvas);
+
+        // --- Shared Ice Uniforms (Sphere + Floor + Background Glacial Rocks share live references) ---
+        const baseColorVec = new THREE.Color(BLENDER_DEFAULTS.uBaseColor).convertSRGBToLinear();
+
+        iceUniforms = {
+          uCameraPos: { value: camera.position.clone() },
+          uNormalToWorld: { value: normalToWorld },
+          uWorldToObj: { value: worldToObj },
+          uTime: { value: 0.0 },
+          uIsFloor: { value: 0 },
+
+          fogColor: { value: scene.fog.color.clone() },
+          fogDensity: { value: scene.fog.density },
+
+          uNoise1Scale: { value: BLENDER_DEFAULTS.uNoise1Scale },
+          uNoise1Detail: { value: BLENDER_DEFAULTS.uNoise1Detail },
+          uNoise1Roughness: { value: BLENDER_DEFAULTS.uNoise1Roughness },
+          uNoise1Distortion: { value: BLENDER_DEFAULTS.uNoise1Distortion },
+
+          uRamp1Pos0: { value: BLENDER_DEFAULTS.uRamp1Pos0 },
+          uRamp1Pos1: { value: BLENDER_DEFAULTS.uRamp1Pos1 },
+          uRamp1Val0: { value: BLENDER_DEFAULTS.uRamp1Val0 },
+          uRamp1Val1: { value: BLENDER_DEFAULTS.uRamp1Val1 },
+
+          uRamp2Pos0: { value: BLENDER_DEFAULTS.uRamp2Pos0 },
+          uRamp2Pos1: { value: BLENDER_DEFAULTS.uRamp2Pos1 },
+
+          uBump1Strength: { value: BLENDER_DEFAULTS.uBump1Strength },
+          uBump1Distance: { value: BLENDER_DEFAULTS.uBump1Distance },
+
+          uNoise2Scale: { value: BLENDER_DEFAULTS.uNoise2Scale },
+          uNoise2Detail: { value: BLENDER_DEFAULTS.uNoise2Detail },
+          uNoise2Roughness: { value: BLENDER_DEFAULTS.uNoise2Roughness },
+          uNoise2Distortion: { value: BLENDER_DEFAULTS.uNoise2Distortion },
+
+          uBump2Strength: { value: BLENDER_DEFAULTS.uBump2Strength },
+          uBump2Distance: { value: BLENDER_DEFAULTS.uBump2Distance },
+
+          uBaseColor: { value: baseColorVec },
+          uIOR: { value: BLENDER_DEFAULTS.uIOR },
+          uTransmission: { value: BLENDER_DEFAULTS.uTransmission },
+          uSpecular: { value: BLENDER_DEFAULTS.uSpecular },
+          uTransRoughness: { value: BLENDER_DEFAULTS.uTransRoughness },
+
+          uDebugPass: { value: BLENDER_DEFAULTS.uDebugPass }
+        };
+
+        // 1. Centerpiece Ice Sphere (Radius 1.0)
+        const iceGeometry = new THREE.SphereGeometry(1.0, 96, 64);
+        const iceMaterial = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: ICE_VERTEX_SHADER,
+          fragmentShader: ICE_FRAGMENT_SHADER,
+          uniforms: iceUniforms,
+          fog: true
+        });
+
+        iceMesh = new THREE.Mesh(iceGeometry, iceMaterial);
+        iceMesh.position.set(0, 0, 0);
+        scene.add(iceMesh);
+
+        // 2. Unified Procedural Ice Floor (exact same shader & shared uniform objects)
+        const floorUniforms = Object.assign({}, iceUniforms, {
+          uIsFloor: { value: 1 }
+        });
+
+        // Bake y = -1.0 into floor geometry so local Object space connects seamlessly with sphere bottom
+        const floorGeometry = new THREE.CircleGeometry(24.0, 96);
+        floorGeometry.rotateX(-Math.PI / 2);
+        floorGeometry.translate(0, -1.0, 0);
+
+        const floorMaterial = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: ICE_VERTEX_SHADER,
+          fragmentShader: ICE_FRAGMENT_SHADER,
+          uniforms: floorUniforms,
+          fog: true
+        });
+
+        const floorMesh = new THREE.Mesh(floorGeometry, floorMaterial);
+        scene.add(floorMesh);
+
+        // 3. Sculpted 3D Glacial Icebergs, Pressure Shards & Crystal Rocks (Sphere's Ice Shader)
+        const glacierUniforms = Object.assign({}, iceUniforms, {
+          uIsFloor: { value: 2 }
+        });
+        const glacierGeometry = buildArcticFjordGeometry();
+        const glacierMaterial = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: ICE_VERTEX_SHADER,
+          fragmentShader: ICE_FRAGMENT_SHADER,
+          uniforms: glacierUniforms,
+          fog: true
+        });
+        const glacierMesh = new THREE.Mesh(glacierGeometry, glacierMaterial);
+        scene.add(glacierMesh);
+
+        // 4. Polar Twilight Arctic Sky Dome (shares uTime uniform)
+        const backdropGeo = new THREE.SphereGeometry(28.0, 48, 32);
+        const backdropMat = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: BACKDROP_VERTEX,
+          fragmentShader: BACKDROP_FRAGMENT,
+          uniforms: {
+            uTime: iceUniforms.uTime
+          },
+          side: THREE.BackSide,
+          depthWrite: false
+        });
+        const backdropMesh = new THREE.Mesh(backdropGeo, backdropMat);
+        scene.add(backdropMesh);
+
+        // 5. Low-Lying Wind-Drifting Katabatic Ground Mist / Spindrift Veil
+        const mistGeo = new THREE.CircleGeometry(13.2, 64);
+        mistGeo.rotateX(-Math.PI / 2);
+        const mistMat = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: MIST_VERTEX,
+          fragmentShader: MIST_FRAGMENT,
+          uniforms: {
+            uTime: iceUniforms.uTime,
+            uCameraPos: iceUniforms.uCameraPos
+          },
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.NormalBlending
+        });
+
+        const mistLower = new THREE.Mesh(mistGeo, mistMat);
+        mistLower.position.y = -0.92;
+        scene.add(mistLower);
+
+        const mistUpper = new THREE.Mesh(mistGeo, mistMat);
+        mistUpper.position.y = -0.68;
+        mistUpper.rotation.y = 2.1;
+        scene.add(mistUpper);
+
+        // 6. Realistic Very Micro-Snowflakes & Sub-Zero Diamond Dust (2,400 crystals)
+        const moteCount = 2400;
+        const motePositions = new Float32Array(moteCount * 3);
+        const moteSeeds = new Float32Array(moteCount * 3);
+        const moteExtras = new Float32Array(moteCount * 3);
+
+        for (let i = 0; i < moteCount; i++) {
+          const rNorm = Math.pow(Math.random(), 0.72);
+          const radius = 0.8 + rNorm * 7.8;
+          const angle = Math.random() * Math.PI * 2;
+          motePositions[i * 3 + 0] = Math.cos(angle) * radius;
+          motePositions[i * 3 + 1] = -0.95 + Math.random() * 5.5;
+          motePositions[i * 3 + 2] = Math.sin(angle) * radius;
+
+          const microSize = Math.pow(Math.random(), 1.85);
+          moteSeeds[i * 3 + 0] = Math.random();
+          moteSeeds[i * 3 + 1] = Math.random();
+          moteSeeds[i * 3 + 2] = microSize;
+
+          moteExtras[i * 3 + 0] = Math.random();
+          moteExtras[i * 3 + 1] = Math.random();
+          moteExtras[i * 3 + 2] = Math.random();
+        }
+
+        const snowGeo = new THREE.BufferGeometry();
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+        snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(moteSeeds, 3));
+        snowGeo.setAttribute('aExtra', new THREE.BufferAttribute(moteExtras, 3));
+
+        snowUniforms = {
+          uTime: iceUniforms.uTime,
+          uPixelRatio: { value: pixelRatio },
+          uCameraPos: iceUniforms.uCameraPos
+        };
+
+        const snowMat = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: SNOW_VERTEX,
+          fragmentShader: SNOW_FRAGMENT,
+          uniforms: snowUniforms,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.NormalBlending
+        });
+
+        const snowPoints = new THREE.Points(snowGeo, snowMat);
+        snowPoints.frustumCulled = false;
+        scene.add(snowPoints);
+
+        // 7. Realistic Heavier Falling Snowfall from the Polar Sky (5,800 snowflakes)
+        const fallingCount = 5800;
+        const fallingPositions = new Float32Array(fallingCount * 3);
+        const fallingFlakes = new Float32Array(fallingCount * 4);
+
+        for (let i = 0; i < fallingCount; i++) {
+          fallingPositions[i * 3 + 0] = (Math.random() - 0.5) * 30.0;
+          fallingPositions[i * 3 + 1] = -1.0 + Math.random() * 15.5;
+          fallingPositions[i * 3 + 2] = (Math.random() - 0.5) * 30.0;
+
+          fallingFlakes[i * 4 + 0] = Math.pow(Math.random(), 1.22);
+          fallingFlakes[i * 4 + 1] = Math.random();
+          fallingFlakes[i * 4 + 2] = Math.random();
+          fallingFlakes[i * 4 + 3] = Math.random();
+        }
+
+        const fallingGeo = new THREE.BufferGeometry();
+        fallingGeo.setAttribute('position', new THREE.BufferAttribute(fallingPositions, 3));
+        fallingGeo.setAttribute('aFlake', new THREE.BufferAttribute(fallingFlakes, 4));
+
+        fallingSnowUniforms = {
+          uTime: iceUniforms.uTime,
+          uPixelRatio: { value: pixelRatio },
+          uCameraPos: iceUniforms.uCameraPos
+        };
+
+        const fallingMat = new THREE.RawShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: FALLING_SNOW_VERTEX,
+          fragmentShader: FALLING_SNOW_FRAGMENT,
+          uniforms: fallingSnowUniforms,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.NormalBlending
+        });
+
+        const fallingSnowPoints = new THREE.Points(fallingGeo, fallingMat);
+        fallingSnowPoints.frustumCulled = false;
+        scene.add(fallingSnowPoints);
+
+        return true;
+      }
+
+      // Bind real-time HTML sliders & controls directly to shared GLSL uniforms
+      function initUI() {
+        const controlsPanel = document.getElementById('controls-panel');
+        const controlsBtn = document.getElementById('btn-toggle-controls');
+        const researchModal = document.getElementById('research-modal');
+
+        const syncSliderFill = (el) => {
+          if (!el) return;
+          const min = parseFloat(el.min);
+          const max = parseFloat(el.max);
+          const val = parseFloat(el.value);
+          const pct = ((val - min) / Math.max(max - min, 1e-6)) * 100;
+          el.style.setProperty('--slider-pct', pct.toFixed(2) + '%');
+        };
+
+        const syncControlsBtnState = (isOpen) => {
+          if (!controlsBtn) return;
+          controlsBtn.classList.toggle('bg-sky-300/20', isOpen);
+          controlsBtn.classList.toggle('border-sky-200/35', isOpen);
+          controlsBtn.classList.toggle('border', isOpen);
+          controlsBtn.classList.toggle('text-white', isOpen);
+          controlsBtn.classList.toggle('text-white/80', !isOpen);
+        };
+
+        if (window.innerWidth < 768) {
+          controlsPanel.classList.add('translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+          syncControlsBtnState(false);
+        } else {
+          syncControlsBtnState(true);
+        }
+
+        const toggleControls = (forceOpen) => {
+          const isClosed = controlsPanel.classList.contains('translate-x-[115%]');
+          const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isClosed;
+          if (shouldOpen) {
+            controlsPanel.classList.remove('translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+          } else {
+            controlsPanel.classList.add('translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+          }
+          syncControlsBtnState(shouldOpen);
+        };
+
+        controlsBtn.addEventListener('click', () => toggleControls());
+        document.getElementById('btn-close-controls').addEventListener('click', () => toggleControls(false));
+
+        const toggleResearch = (open) => {
+          if (open) {
+            researchModal.classList.remove('hidden');
+            researchModal.classList.add('flex');
+          } else {
+            researchModal.classList.add('hidden');
+            researchModal.classList.remove('flex');
+          }
+        };
+
+        document.getElementById('btn-toggle-research').addEventListener('click', () => toggleResearch(true));
+        document.getElementById('btn-close-research').addEventListener('click', () => toggleResearch(false));
+        researchModal.addEventListener('click', (e) => {
+          if (e.target === researchModal) toggleResearch(false);
+        });
+
+        const tabs = document.querySelectorAll('.research-tab');
+        const panes = document.querySelectorAll('.research-pane');
+        tabs.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-tab');
+            tabs.forEach((t) => {
+              t.classList.remove('bg-sky-300/20', 'text-white', 'border-sky-200/40');
+              t.classList.add('text-white/70', 'border-transparent');
+            });
+            btn.classList.add('bg-sky-300/20', 'text-white', 'border-sky-200/40');
+            btn.classList.remove('text-white/70', 'border-transparent');
+
+            panes.forEach((p) => p.classList.toggle('hidden', p.id !== targetId));
+          });
+        });
+
+        const sliderSpecs = [
+          { id: 'uNoise1Scale', digits: 3 },
+          { id: 'uNoise1Detail', digits: 3 },
+          { id: 'uNoise1Roughness', digits: 3 },
+          { id: 'uNoise1Distortion', digits: 3 },
+          { id: 'uRamp1Pos0', digits: 3 },
+          { id: 'uRamp1Pos1', digits: 3 },
+          { id: 'uRamp1Val0', digits: 2 },
+          { id: 'uRamp1Val1', digits: 2 },
+          { id: 'uRamp2Pos0', digits: 3 },
+          { id: 'uRamp2Pos1', digits: 3 },
+          { id: 'uBump1Strength', digits: 3 },
+          { id: 'uBump1Distance', digits: 3 },
+          { id: 'uNoise2Scale', digits: 3 },
+          { id: 'uNoise2Roughness', digits: 3 },
+          { id: 'uBump2Strength', digits: 3 },
+          { id: 'uBump2Distance', digits: 3 },
+          { id: 'uIOR', digits: 3 },
+          { id: 'uTransmission', digits: 3 },
+          { id: 'uSpecular', digits: 3 },
+          { id: 'uTransRoughness', digits: 3 }
+        ];
+
+        sliderSpecs.forEach(({ id, digits }) => {
+          const el = document.getElementById(id);
+          const lbl = document.getElementById('val-' + id);
+          if (!el) return;
+
+          syncSliderFill(el);
+
+          el.addEventListener('input', () => {
+            const v = parseFloat(el.value);
+            if (iceUniforms && iceUniforms[id]) {
+              iceUniforms[id].value = v;
+            }
+            if (lbl) lbl.textContent = v.toFixed(digits);
+            syncSliderFill(el);
+            updateColorRampPreviews();
+          });
+        });
+
+        // Atmospheric FogExp2 Density Slider
+        const fogEl = document.getElementById('uFogDensity');
+        const fogLbl = document.getElementById('val-uFogDensity');
+        if (fogEl) {
+          syncSliderFill(fogEl);
+          fogEl.addEventListener('input', () => {
+            const v = parseFloat(fogEl.value);
+            if (scene && scene.fog) scene.fog.density = v;
+            if (iceUniforms && iceUniforms.fogDensity) iceUniforms.fogDensity.value = v;
+            if (fogLbl) fogLbl.textContent = v.toFixed(3);
+            syncSliderFill(fogEl);
+          });
+        }
+
+        // Base Color Picker
+        const colorEl = document.getElementById('uBaseColor');
+        const colorLbl = document.getElementById('val-uBaseColor');
+        colorEl.addEventListener('input', () => {
+          const hex = colorEl.value;
+          if (colorLbl) colorLbl.textContent = hex;
+          if (iceUniforms) {
+            iceUniforms.uBaseColor.value.set(hex).convertSRGBToLinear();
+          }
+        });
+
+        // Reset Button (restores all defaults, fog density, and default camera)
+        document.getElementById('btn-reset-all').addEventListener('click', () => {
+          sliderSpecs.forEach(({ id, digits }) => {
+            const el = document.getElementById(id);
+            const lbl = document.getElementById('val-' + id);
+            const defVal = BLENDER_DEFAULTS[id];
+            if (el && typeof defVal === 'number') {
+              el.value = defVal;
+              if (iceUniforms && iceUniforms[id]) iceUniforms[id].value = defVal;
+              if (lbl) lbl.textContent = defVal.toFixed(digits);
+              syncSliderFill(el);
+            }
+          });
+
+          if (fogEl) {
+            fogEl.value = BLENDER_DEFAULTS.uFogDensity;
+            if (scene && scene.fog) scene.fog.density = BLENDER_DEFAULTS.uFogDensity;
+            if (iceUniforms && iceUniforms.fogDensity) iceUniforms.fogDensity.value = BLENDER_DEFAULTS.uFogDensity;
+            if (fogLbl) fogLbl.textContent = BLENDER_DEFAULTS.uFogDensity.toFixed(3);
+            syncSliderFill(fogEl);
+          }
+
+          colorEl.value = BLENDER_DEFAULTS.uBaseColor;
+          colorLbl.textContent = BLENDER_DEFAULTS.uBaseColor;
+          if (iceUniforms) {
+            iceUniforms.uBaseColor.value.set(BLENDER_DEFAULTS.uBaseColor).convertSRGBToLinear();
+            iceUniforms.uDebugPass.value = 0;
+          }
+          updateColorRampPreviews();
+          if (controller) controller.reset();
+        });
+
+        updateColorRampPreviews();
+      }
+
+      // Handle window resizing smoothly
+      function handleResize() {
+        if (!renderer || !camera) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+        if (snowUniforms) snowUniforms.uPixelRatio.value = pixelRatio;
+        if (fallingSnowUniforms) fallingSnowUniforms.uPixelRatio.value = pixelRatio;
+      }
+
+      // Main 60 FPS Render Loop
+      const startTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        controller.update(0.12);
+
+        iceUniforms.uTime.value = (now - startTime) * 0.001;
+
+        iceMesh.updateMatrixWorld();
+        normalToWorld.setFromMatrix4(iceMesh.matrixWorld);
+        worldToObj.copy(normalToWorld).invert();
+        iceUniforms.uCameraPos.value.copy(camera.position);
+
+        renderer.render(scene, camera);
+
+        if (!sceneReady) {
+          sceneReady = true;
+        }
+        updateLoaderSequence(now);
+      }
+
+      // Start safely on window onload with full error handling
+      window.onload = function () {
+        try {
+          loaderStartTime = performance.now();
+          setLoaderProgress(4, 'Crystallizing');
+          initUI();
+          const ok = initScene();
+          if (ok) {
+            window.addEventListener('resize', handleResize);
+            // Warm up the first rendered frame before the loader finishes its sequence
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+          } else {
+            dismissLoader();
+          }
+        } catch (err) {
+          console.error('Shader initialization failed:', err);
+          dismissLoader();
+          showToast('Error initializing WebGL 2 shader scene: ' + (err && err.message ? err.message : String(err)));
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
